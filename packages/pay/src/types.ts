@@ -884,6 +884,22 @@ export interface DisputeData {
 	livemode: boolean;
 }
 
+/** `refund.created`: a sale was refunded and the buyer got the whole amount back. Take back what
+ *  the buyer got. A sale is refunded once, but the event can arrive again under a new event id, so
+ *  deduplicate on `transactionId`. */
+export interface RefundCreatedData {
+	/** The refunded sale: the sale's `checkout.session.completed` event id without `evt_`. */
+	transactionId: string;
+	/** The checkout the buyer paid through, as its `checkout.session.completed` carried it. Null
+	 *  when the sale has no checkout on record. */
+	sessionId: string | null;
+	/** What went back to the buyer, VAT included, in integer minor units. */
+	amountMinor: number;
+	/** Lowercase ISO code, e.g. `eur`. */
+	currency: string;
+	livemode: boolean;
+}
+
 /** `account.updated` (Connect, Stripe's name): a business's verification changed. Field names are
  *  camelCase, as `webhooks.verify()` returns every event (the wire JSON is snake_case). */
 export interface AccountUpdatedData {
@@ -930,6 +946,7 @@ export type WebhookEvent = (
 	| { type: 'subscription.payment_failed'; data: SubscriptionData }
 	| { type: 'subscription.updated'; data: SubscriptionData }
 	| { type: 'subscription.canceled'; data: SubscriptionData }
+	| { type: 'refund.created'; data: RefundCreatedData }
 	| { type: 'dispute.created'; data: DisputeData }
 	| { type: 'dispute.closed'; data: DisputeData }
 	| { type: 'account.updated'; data: AccountUpdatedData }

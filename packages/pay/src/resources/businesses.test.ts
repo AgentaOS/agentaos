@@ -152,6 +152,7 @@ describe('WebhookEvent', () => {
 			| 'subscription.payment_failed'
 			| 'subscription.updated'
 			| 'subscription.canceled'
+			| 'refund.created'
 			| 'dispute.created'
 			| 'dispute.closed'
 			| 'account.updated'

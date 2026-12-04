@@ -57,6 +57,7 @@ export type {
 	SendCompletedData,
 	SendFailedData,
 	SubscriptionData,
+	RefundCreatedData,
 	DisputeData,
 	AccountUpdatedData,
 	WebhookTestData,
