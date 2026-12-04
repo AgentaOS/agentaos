@@ -268,6 +268,7 @@ app.post('/webhooks', express.raw({ type: 'application/json' }), (req, res) => {
 | `subscription.payment_failed` | A payment on a subscription failed |
 | `subscription.updated` | The plan changed, or a cancellation was scheduled or undone |
 | `subscription.canceled` | The subscription ended |
+| `refund.created` | A sale was refunded in full |
 | `dispute.created` | A buyer's bank opened a dispute on a sale |
 | `dispute.closed` | The dispute closed |
 | `account.updated` | The verification of a business you manage changed |
