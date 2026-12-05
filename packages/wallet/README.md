@@ -57,7 +57,7 @@ Each command below is also an MCP tool with the same inputs and the same output.
 | `agenta verify status` | Where the verification is |
 | `agenta verify resubmit` | Send the verification back for review after you make the requested changes |
 | **Products** | |
-| `agenta products create --name <name> -a <price>` | Create a one-time product, or a plan with `--subscription --interval month\|year`. Add `--trial-days <n>`, and `--trial-amount <price>` for a paid trial |
+| `agenta products create --name <name> -a <price>` | Create a one-time product, or a plan with `--subscription --interval week\|month\|year`. Add `--interval-count <n>` to bill every n of them (`--interval month --interval-count 3` is every 3 months). Add `--trial-days <n>`, and `--trial-amount <price>` for a paid trial |
 | `agenta products list` | List products and plans |
 | **Checkouts** | |
 | `agenta pay checkout -a <amount>` | Create a checkout session |

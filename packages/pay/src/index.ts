@@ -6,6 +6,7 @@ export type { AgentaOSOptions } from './types.js';
 export type {
 	PaymentLink,
 	CreatePaymentLinkParams,
+	BillingInterval,
 	CheckoutField,
 	Checkout,
 	CreateCheckoutParams,

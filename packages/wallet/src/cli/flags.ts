@@ -19,6 +19,7 @@ const BY_KEY: Record<string, FlagSpec> = {
 	output: { flags: '-o, --output <path>' },
 	email: { flags: '--email <email>' },
 	interval: { flags: '--interval <interval>' },
+	intervalCount: { flags: '--interval-count <n>' },
 	trialDays: { flags: '--trial-days <days>' },
 	successUrl: { flags: '--success-url <url>' },
 	cancelUrl: { flags: '--cancel-url <url>' },

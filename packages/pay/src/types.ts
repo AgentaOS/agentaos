@@ -85,6 +85,9 @@ export interface CheckoutField {
 	options?: string[];
 }
 
+/** The unit a subscription plan bills on. With `billingIntervalCount` it makes the period. */
+export type BillingInterval = 'week' | 'month' | 'year';
+
 export interface CreatePaymentLinkParams {
 	amount: number;
 	/** 'EUR' | 'USD', default from org settings */
@@ -111,7 +114,14 @@ export interface CreatePaymentLinkParams {
 	/** 'one_time' (default) or 'subscription' for recurring billing. */
 	type?: 'one_time' | 'subscription';
 	/** Billing cadence — REQUIRED when type is 'subscription', omit otherwise. */
-	billingInterval?: 'month' | 'year';
+	billingInterval?: BillingInterval;
+	/**
+	 * How many weeks, months or years pass between charges; 1 when left out.
+	 * `billingInterval: 'month'` with `billingIntervalCount: 3` bills every 3 months.
+	 * A plan bills at least once a year: up to 52 weeks, 12 months or 1 year.
+	 * Subscription links only.
+	 */
+	billingIntervalCount?: number;
 	/** Trial length in days (1–730). Subscription links only. */
 	trialPeriodDays?: number;
 	/**
@@ -140,7 +150,18 @@ export interface PaymentLink {
 	/** 'one_time' or 'subscription'. */
 	type: 'one_time' | 'subscription';
 	/** Set only for subscription links; null for one-time links. */
-	billingInterval: 'month' | 'year' | null;
+	billingInterval: BillingInterval | null;
+	/**
+	 * How many `billingInterval` units pass between charges: "every 3 months" is `'month'`
+	 * and `3`. Always 1 on a one-time link. Read it together with `billingInterval`, or an
+	 * every-3-months plan looks monthly.
+	 */
+	billingIntervalCount: number;
+	/**
+	 * On `retrieve()` only: the plan has running subscribers, so its billing period cannot be
+	 * changed. Make a new product for another period.
+	 */
+	billingPeriodLocked?: boolean;
 	/** Trial length in days on a subscription link; null when there is no trial. */
 	trialPeriodDays: number | null;
 	/** What the trial costs, in currency units, for the whole trial; null when it is free. */
@@ -329,7 +350,9 @@ export interface Subscription {
 	planName: string | null;
 	/** Same UUID as `checkouts.create({ linkId })` / product page Copy link ID. */
 	linkId: string;
-	billingInterval: 'month' | 'year' | null;
+	billingInterval: BillingInterval | null;
+	/** How many `billingInterval` units pass between charges: "every 3 months" is `'month'` and `3`. */
+	billingIntervalCount: number;
 	status: SubscriptionStatus;
 	/** Per-cycle amount in integer minor units (e.g. 1999 = €19.99). */
 	unitAmountMinor: number;

@@ -192,9 +192,11 @@ The same checkout, shown on the app's page instead of a hosted one. Money, VAT, 
 - One-time: `{"name":"Launch Kit","amount":49,"currency":"EUR","description":"One sentence buyers see"}`
 - Monthly plan: `{"name":"Pro","amount":29,"currency":"EUR","subscription":true,"interval":"month"}`
 - Annual plan with a trial: `{"name":"Pro (annual)","amount":290,"currency":"EUR","subscription":true,"interval":"year","trialDays":14}`
+- Weekly plan: `{"name":"Studio pass","amount":5,"currency":"EUR","subscription":true,"interval":"week"}`
+- Plan billed every 3 months: `{"name":"Pro (quarterly)","amount":79,"currency":"EUR","subscription":true,"interval":"month","intervalCount":3}`
 - `agenta_products_list` `{}` — everything so far (`limit`, default 10, max 100).
 
-Rules: `subscription: true` needs `interval` `month` or `year`; `trialDays` (1–730) and `trialAmount` only on a plan, and `trialAmount` needs `trialDays`. `successUrl` and `cancelUrl` must be `https://` (no plain http, no localhost); AgentaOS appends `?sessionId=<id>` to the success URL. The result carries `id` (= `linkId`), `checkoutUrl` (= buyer link), `type`, `billingInterval`, `amount`, `currency`, `status`. A test-mode connection makes test products (real checkout page, test cards only); creating one is the merchant's first go-live milestone.
+Rules: `subscription: true` needs `interval` `week`, `month` or `year`; `intervalCount` (default 1) bills every that many, and a plan bills at least once a year (up to 52 weeks, 12 months or 1 year); `trialDays` (1–730) and `trialAmount` only on a plan, and `trialAmount` needs `trialDays`. `successUrl` and `cancelUrl` must be `https://` (no plain http, no localhost); AgentaOS appends `?sessionId=<id>` to the success URL. The result carries `id` (= `linkId`), `checkoutUrl` (= buyer link), `type`, `billingInterval`, `amount`, `currency`, `status`. A test-mode connection makes test products (real checkout page, test cards only); creating one is the merchant's first go-live milestone.
 
 **Tell the user:** the product name and price, the link to share, and that its id is the `linkId` for server-side checkouts and plan changes.
 

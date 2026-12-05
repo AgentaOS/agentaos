@@ -9,7 +9,7 @@ import type {
 import { z } from 'zod';
 import { minorUnits, pageLimit, positiveAmount } from './schema.js';
 import { type OperationGroup, operation } from './types.js';
-import { count, day, lines, moneyMinor, moreLine, plainMinor } from './words.js';
+import { cadence, count, day, lines, moneyMinor, moreLine, plainMinor } from './words.js';
 
 /**
  * Recurring subscribers. Subscriptions are CREATED by buyers paying for a plan
@@ -17,8 +17,8 @@ import { count, day, lines, moneyMinor, moreLine, plainMinor } from './words.js'
  */
 
 function planPrice(s: Subscription): string {
-	const cadence = s.billingInterval ? `/${s.billingInterval}` : '';
-	return `${moneyMinor(s.unitAmountMinor, s.currency)}${cadence}`;
+	const period = cadence(s.billingInterval, s.billingIntervalCount ?? 1);
+	return `${moneyMinor(s.unitAmountMinor, s.currency)}${period}`;
 }
 
 export const subscriptionsList = operation({
@@ -164,13 +164,16 @@ export const subscriptionsCancel = operation({
 export const subscriptionsChangePlan = operation({
 	name: 'subscriptions.changePlan',
 	guidance:
-		'Moves one subscription to another plan with the same currency and interval: an upgrade is charged now (prorated), a downgrade applies at period end. Set dryRun to get the price quote without changing anything.',
+		'Moves one subscription to another plan with the same currency and billing period (a weekly plan to a weekly plan, never weekly to monthly): an upgrade is charged now (prorated), a downgrade applies at period end. Set dryRun to get the price quote without changing anything.',
 	title: 'Change subscription plan',
 	effect: 'write',
 	description: 'Move a subscription to another plan (upgrade charges now, downgrade at period end)',
 	input: z.object({
 		id: z.string().min(1).describe('The subscription id'),
-		to: z.string().min(1).describe('Target plan: the product id (same currency and interval)'),
+		to: z
+			.string()
+			.min(1)
+			.describe('Target plan: the product id (same currency and billing period)'),
 		dryRun: z.boolean().optional().describe('Show the quote only; apply nothing'),
 	}),
 	positional: 'id',
