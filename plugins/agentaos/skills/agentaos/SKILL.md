@@ -39,7 +39,7 @@ A page opens on AgentaOS: pick **Test** or **Live**, press **Approve**. No key t
 
 ## After connecting
 
-From `agenta_status_get`, tell the user: test payments work now; the go-live steps done (`goLive.progress`); the one next step (`goLive.next.why`; when `next.command` is null the step happens in the dashboard at app.agentaos.ai). Then offer 2–3 starter prompts, for example:
+From `agenta_status_get`, tell the user: test payments work now; the go-live steps done (`goLive.progress`); the one next step (`goLive.next.why`; when `next.command` is null the step is not a command and `next.why` says where it is done; when `goLive.next` itself is null there is nothing to do, and `goLive.verification.line` says what is happening). Then offer 2–3 starter prompts, for example:
 
 - "Add a €29/month Pro plan to my app and wire the Buy button."
 - "Put my Pro plan behind a paywall for logged-in users."
@@ -214,28 +214,36 @@ Rules: `subscription: true` needs `interval` `week`, `month` or `year`; `interva
 
 ## Onboarding: audit and verification
 
-`agenta_status_get` → `goLive` says where the account is. Two steps are done from the tools: the audit is written by our pricing agent, the verification is reviewed by a person.
+`agenta_status_get` → `goLive` says where the account is: `goLive.things` are the three things verification needs (a test payment, what they sell, the ID check), each with its state and sentence, and `goLive.next` is the one next step. Print the sentences as they are; they are the dashboard's.
 
-**Free Revenue & Pricing Audit** (no identity needed, do this first):
+**Free Revenue & Pricing Audit** (no identity needed, gates nothing):
 
 - `agenta_audit_request` `{"url":"https://example.com/pricing","description":"One sentence on what it does","category":"saas","delivery":"instant_digital"}`
 - `agenta_audit_show` `{}` — the state, and the report link once it exists.
 
 **Tell the user:** the audit is being written by our pricing agent, it costs nothing and gates nothing, and there is nothing to do until it is ready. When `agenta_audit_show` returns `reportUrl`, give them the link (and the grade if there is one).
 
-**Business verification** (unlocks live payments). Ask the user for every value before calling; never invent legal details.
+**Business verification** (unlocks live payments). Three things, in this order: a test payment, what they sell, the ID check. Ask the user for every value before calling; never invent an answer.
 
-1. `agenta_verify_declaration` `{}` — read the five statements to the user; they must confirm each.
-2. `agenta_verify_submit` `{"entity":"business","legalName":"Acme OÜ","registrationNumber":"12345678","country":"EE","street":"Sepapaja 6","city":"Tallinn","postal":"15551","url":"https://example.com","description":"One sentence on what it does","category":"saas","delivery":"instant_digital","volume":"under_1k","acceptDeclaration":true}`
-3. `agenta_verify_status` `{}` — unverified, in review, changes requested, verified, on hold, rejected.
-4. `agenta_verify_resubmit` `{}` — after the user has made the changes we asked for; nothing is retyped.
+1. A test payment, if `goLive.next` asks for one: `agenta_pay_checkout` `{"amount":50}`, then the user pays the link with the test card on the hosted checkout.
+2. `agenta_verify_declaration` `{}` — read the four statements to the user; they must confirm each.
+3. `agenta_verify_submit` `{"entity":"business","url":"https://example.com","description":"What they sell, in a few words","category":"saas","acceptDeclaration":true}` — files what they sell and returns the ID check.
+4. The ID check is the user's own step. The result carries `idCheck`: `{"url":"…","onlyThePerson":true,"say":"…"}`. Give the user `idCheck.url` and say `idCheck.say` word for word. Never open the link, fill it in, or attempt the check yourself.
+5. `agenta_verify_status` `{}` — where it stands and the next step, in the dashboard's words.
+6. `agenta_verify_resubmit` `{}` — only when we asked something that no filing answers (a question answered by email) and the user has done it; nothing is retyped. At any other time, and when the answer is a changed filing, it sends nothing and says so.
 
-- `category`: `saas | digital | services | marketplace | physical | other`. `delivery`: `instant_digital | email_delivery | subscription_access | manual | scheduled_service | physical_shipped | other`. `volume`: `under_1k | 1k_10k | 10k_50k | over_50k`.
-- `entity: "individual"` needs no `registrationNumber`. `displayName` is what buyers see on their statement (defaults to the legal name). AgentaOS does not sell the categories `agenta_verify_declaration` lists as not supported; an application for one of them is refused, not reviewed.
-- Pass `acceptDeclaration: true` only after the user has confirmed the five statements themselves.
-- A submitted application cannot be edited; `agenta_verify_submit` on an already-submitted account sends nothing and says so.
+- `entity`: `business` (a company) or `individual` (the person, in their own name; also pass `country`, a 2-letter code, and optionally `taxNumber`). It is needed until who gets paid is saved; after that, leave it out.
+- No website: pass `"website":false` instead of `url` (CLI: `--no-website`) when the user invoices named clients.
+- `category`: `saas | digital | services | marketplace | physical | other`.
+- The legal name and the address are never typed: they come from the ID check.
+- `businessName` (CLI only) names the business while it is still named by the sign-up email, and renames it when we asked for another name. Through MCP it is ignored: the user names the business in the dashboard.
+- AgentaOS does not sell the categories `agenta_verify_declaration` lists as not supported; an application for one of them is refused, not reviewed.
+- Pass `acceptDeclaration: true` only after the user has confirmed the four statements themselves.
+- While the ID check is the step (`verification.step` is `id_check`), call `agenta_verify_submit` with `{}` to get the same ID check again: it files nothing new. At any other step, do not repeat the first payload: a call with `acceptDeclaration: true` files again when a filing is owed (we asked to change something that was filed, or after a rejection). Then pass only the changed answer with `acceptDeclaration: true`; the other answers on file are reused.
+- When the result carries `badge`, give the user `badge.snippet` to paste on their page: approval waits for the badge.
+- On a verified account `agenta_verify_submit` sends nothing and says so.
 
-**Tell the user:** the application is with a person, usually 24 to 48 hours, and nothing to do until AgentaOS writes back; when status says changes were asked for, list them in plain words and offer to resubmit once done.
+**Tell the user:** what the result says, in its own sentences (`verification.line`, `goLive.heading`, `goLive.line`), and the one next step (`next.why`). When changes were asked for (`verification.changesRequested`), list them in plain words.
 
 ## Subscriptions, customers, invoices
 
@@ -255,7 +263,7 @@ Rules: `subscription: true` needs `interval` `week`, `month` or `year`; `interva
 For a user who runs other people's businesses (an agency, a marketplace, a SaaS) or several apps of one company. It works like Stripe Connect: each client is a **business** you manage, and you act as it by naming it.
 
 - `agenta_businesses_create` `{"name":"ClientCo","country":"EE","clientEmail":"ana@example.com","inviteEmail":false}` — adds the business in test mode and invites the client as its admin. With `inviteEmail:false` we send no email: give the user the returned `inviteUrl` to send themselves. `sameCompany:true` = another app of their own company (verified and priced with them, no share).
-- To act **as** a business, pass `business: "<id>"` to any tool (CLI: `--business <id>` on any command), e.g. `agenta_products_create` with `business`, or `agenta_verify_submit` with `business` to file the client's verification for them (recorded as filed by the platform).
+- To act **as** a business, pass `business: "<id>"` to any tool (CLI: `--business <id>` on any command), e.g. `agenta_products_create` with `business`, or `agenta_verify_submit` with `business` to file the client's verification for them (recorded as filed by the platform). Only the client can do their ID check: the result then has no `idCheck`, and its `next` names `agenta_businesses_id_link` for the link to send them.
 - `agenta_businesses_id_link` `{"id":"…"}` — the identity check link. **Only the client can complete it**; give the link to the user to send. Needs a live key. A null link means already verified.
 - `agenta_businesses_list` / `agenta_businesses_get` — status, `identityVerified`, open invitation. `agenta_businesses_invite` sends the invitation again (new link); `agenta_businesses_revoke_invite` withdraws it.
 - The platform's share of each client sale is set in the dashboard only (a % of the price before VAT + a fixed amount). Every webhook event carries `business`; the platform's own webhook also receives its clients' events, and `account.updated` says when a client's verification changes.
@@ -271,10 +279,10 @@ Same 31 operations on both surfaces. Every one also takes `business` (CLI `--bus
 | Account and go-live overview | `agenta_status_get` | `agenta status` (also `status get`) | none |
 | Ask for the free Revenue & Pricing Audit | `agenta_audit_request` | `agenta audit request` | `url` |
 | The audit state, and the report PDF once it exists | `agenta_audit_show` | `agenta audit show` | none (`download`, `output` are CLI-only) |
-| The five statements verification attests to | `agenta_verify_declaration` | `agenta verify declaration` | none |
-| Submit business verification for live payments | `agenta_verify_submit` | `agenta verify submit` | `legalName`, `country`, `street`, `city`, `url`, `acceptDeclaration`; `registrationNumber` for a business |
+| The four statements verification accepts | `agenta_verify_declaration` | `agenta verify declaration` | none |
+| File what the business sells, and get the ID check link | `agenta_verify_submit` | `agenta verify submit` | `url` (or `website: false`), `description`, `acceptDeclaration`; `entity` until who gets paid is saved |
 | Where the verification has got to | `agenta_verify_status` | `agenta verify status` | none |
-| Send back for review after the changes we asked for | `agenta_verify_resubmit` | `agenta verify resubmit` | none |
+| Send back to us after answering what we asked | `agenta_verify_resubmit` | `agenta verify resubmit` | none |
 | Create a product (one-time) or a subscription plan | `agenta_products_create` | `agenta products create` | `name`, `amount` (+ `interval` with `subscription`; `trialAmount` needs `trialDays`) |
 | List products and plans | `agenta_products_list` | `agenta products list` | none |
 | Create a checkout session | `agenta_pay_checkout` | `agenta pay checkout` | `amount` |
@@ -319,7 +327,8 @@ Same 31 operations on both surfaces. Every one also takes `business` (CLI `--bus
 | `… failed: Invalid API key` | Connection revoked on app.agentaos.ai → Developers | Reconnect (Authenticate / re-add the connector). |
 | `--success-url must be an https:// URL` (same for `cancelUrl`) | Plain http or localhost | Use the app's deployed https URL (or an https tunnel while developing). |
 | `--subscription needs --interval month or --interval year` | Plan without a cadence | Add `"interval":"month"` or `"year"`. |
-| `Missing required flags: --legal-name, …` | Verification fields absent | Ask the user for each named field, then call once with all of them. |
+| `Missing required flags: --entity, …` | Verification answers absent | Ask the user for each named answer, then call once with all of them. |
+| `Make a test payment first. …` | No test payment exists yet | Create a checkout with `agenta_pay_checkout`, have the user pay it with the test card, then file again. |
 | Webhook handler rejects with 400 | Signature check failed | Verify against the raw request body with the secret from Settings → Developers → Webhooks. |
 | Live money not arriving | Merchant not verified, or connected as Test | Run `agenta_status_get`; follow `goLive.next`. Reconnect and pick Live once verified. |
 | Checkout list empty | No checkouts yet | Create one with `agenta_pay_checkout`. |

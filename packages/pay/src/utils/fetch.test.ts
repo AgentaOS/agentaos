@@ -61,7 +61,7 @@ const ok = () => jsonResponse({ ok: true });
 interface Options {
 	baseUrl: string;
 	apiKey: string;
-	method: 'GET' | 'POST' | 'DELETE';
+	method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
 	path: string;
 	query?: Record<string, string | number | undefined>;
 	body?: unknown;
@@ -69,6 +69,7 @@ interface Options {
 	maxRetries: number;
 	idempotencyKey?: string;
 	authMode?: 'api-key' | 'jwt';
+	environment?: 'test' | 'live';
 }
 
 function baseOptions(overrides: Partial<Options> = {}): Options {
@@ -144,6 +145,33 @@ describe('headers', () => {
 		const calls = scriptFetch([ok]);
 		await request(baseOptions({ method: 'POST' }));
 		expect(calls[0]?.headers['content-type']).toBeUndefined();
+	});
+});
+
+describe('environment', () => {
+	it('sends x-environment when the call names one', async () => {
+		const calls = scriptFetch([ok]);
+		await request(baseOptions({ authMode: 'jwt', environment: 'live' }));
+		expect(calls[0]?.headers['x-environment']).toBe('live');
+	});
+
+	it('sends no x-environment when the call names none', async () => {
+		const calls = scriptFetch([ok]);
+		await request(baseOptions({ authMode: 'jwt' }));
+		expect(calls[0]?.headers).not.toHaveProperty('x-environment');
+	});
+});
+
+describe('PATCH', () => {
+	it('sends the body as JSON, with content-type and no idempotency-key', async () => {
+		const calls = scriptFetch([ok]);
+		await request(
+			baseOptions({ method: 'PATCH', path: '/api/v1/orgs/o1', body: { name: 'Acme' } }),
+		);
+		expect(calls[0]?.method).toBe('PATCH');
+		expect(calls[0]?.headers['content-type']).toBe('application/json');
+		expect(JSON.parse(calls[0]?.body ?? '{}')).toEqual({ name: 'Acme' });
+		expect(calls[0]?.headers).not.toHaveProperty('idempotency-key');
 	});
 });
 
@@ -309,6 +337,23 @@ describe('error mapping by status', () => {
 		await expect(request(baseOptions())).rejects.toBeInstanceOf(IdempotencyError);
 	});
 
+	it.each([
+		[409, 'test_payment_first'],
+		[403, 'client_must_verify'],
+		[400, 'country_required'],
+	])("keeps the server's own code of a %i as serverCode", async (status, code) => {
+		scriptFetch([() => jsonResponse({ message: 'refused', code }, { status })]);
+		const error = await request(baseOptions()).catch((e) => e);
+		expect((error as AgentaOSError).serverCode).toBe(code);
+		expect((error as AgentaOSError).message).toBe('refused');
+	});
+
+	it('leaves serverCode undefined when the server sends no code', async () => {
+		scriptFetch([() => jsonResponse({ message: 'dup' }, { status: 409 })]);
+		const error = await request(baseOptions()).catch((e) => e);
+		expect((error as AgentaOSError).serverCode).toBeUndefined();
+	});
+
 	it('maps 429 (no more retries) to RateLimitError with retryAfter in ms', async () => {
 		scriptFetch([
 			() =>
@@ -317,6 +362,51 @@ describe('error mapping by status', () => {
 		const error = await request(baseOptions({ maxRetries: 0 })).catch((e) => e);
 		expect(error).toBeInstanceOf(RateLimitError);
 		expect((error as RateLimitError).retryAfter).toBe(30_000);
+	});
+
+	// The server's validation answers with a list of sentences, not one.
+	it('joins the sentences of a validation refusal into the message', async () => {
+		scriptFetch([
+			() =>
+				jsonResponse(
+					{
+						message: ['productUrl must be a URL address', 'productDescription should not be empty'],
+						error: 'Bad Request',
+						errors: [{ field: 'productUrl', message: 'productUrl must be a URL address' }],
+					},
+					{ status: 400 },
+				),
+		]);
+		const error = await request(baseOptions()).catch((e) => e);
+		expect((error as ValidationError).message).toBe(
+			'productUrl must be a URL address; productDescription should not be empty',
+		);
+		expect((error as ValidationError).errors).toHaveLength(1);
+	});
+
+	it("keeps the server's sentence for a 429 it worded itself", async () => {
+		scriptFetch([
+			() =>
+				jsonResponse(
+					{
+						code: 'too_many_website_checks',
+						message: 'Too many website checks. Try again in an hour.',
+					},
+					{ status: 429 },
+				),
+		]);
+		const error = await request(baseOptions({ maxRetries: 0 })).catch((e) => e);
+		expect(error).toBeInstanceOf(RateLimitError);
+		expect((error as RateLimitError).message).toBe(
+			'Too many website checks. Try again in an hour.',
+		);
+		expect((error as RateLimitError).serverCode).toBe('too_many_website_checks');
+	});
+
+	it('keeps its own words for a 429 the server did not word', async () => {
+		scriptFetch([() => jsonResponse({ message: 'slow down' }, { status: 429 })]);
+		const error = await request(baseOptions({ maxRetries: 0 })).catch((e) => e);
+		expect((error as RateLimitError).message).toMatch(/^Rate limited\. Retry after 60000ms/);
 	});
 
 	it('defaults RateLimitError retryAfter to 60000ms when no retry-after header', async () => {

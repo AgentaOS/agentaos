@@ -26,17 +26,22 @@ agenta products create --name "Pro" -a 29 -c EUR --subscription --interval month
 
 `products create` prints the buyer link. Share it anywhere: every buyer who opens it gets a checkout.
 
-Your account starts in test mode. To take live payments, submit your business for verification:
+Your account starts in test mode. To take live payments we need three things, in this order: a test payment, what you sell, and your ID check.
 
 ```bash
-agenta verify declaration        # read the five statements first
-agenta verify submit --legal-name "Acme OÜ" --registration-number 16000000 \
-  --country EE --street "Narva mnt 5" --city Tallinn \
-  --url https://acme.example --accept-declaration
-agenta verify status
+agenta pay checkout -a 50        # 1. a test payment: open the link, pay with a test card
+agenta verify declaration        # read the four statements first
+agenta verify submit --business-name "Acme" --entity business \
+  --url https://acme.example --description "Invoices for freelancers" \
+  --accept-declaration           # 2. what you sell; it prints your ID check link
+agenta status                    # where it stands, and the one next step
 ```
 
-`agenta verify submit --help` lists every field. A sole trader uses `--entity individual` and needs no registration number.
+`agenta verify submit` prints a link to your ID check. That is step 3, and only you can do it: open the link with your ID and your phone ready. Your legal name and address come from the ID check, so you never type them. Run `agenta verify submit` again with no flags to get the link back.
+
+`--entity individual --country <code>` is for a person paid in their own name. `--no-website` replaces `--url` when you invoice named clients. `agenta verify submit --help` lists every flag.
+
+An AI agent connected through the MCP server files the same answers. For the ID check it gives you the Go live page of the dashboard, where you open the check.
 
 ## Commands
 
@@ -52,10 +57,10 @@ Each command below is also an MCP tool with the same inputs and the same output.
 | `agenta audit request --url <url>` | Ask for the free Revenue & Pricing Audit of your product page |
 | `agenta audit show` | The audit state, and save the report PDF once it exists. `--no-download` returns only the link |
 | **Verification** | |
-| `agenta verify declaration` | The five statements that `--accept-declaration` attests to |
-| `agenta verify submit` | Submit business verification, so you can accept live payments |
-| `agenta verify status` | Where the verification is |
-| `agenta verify resubmit` | Send the verification back for review after you make the requested changes |
+| `agenta verify declaration` | The four statements that `--accept-declaration` accepts |
+| `agenta verify submit` | File what you sell, and get your ID check link. Run again, it returns the same link |
+| `agenta verify status` | Where the verification is, and the one next step |
+| `agenta verify resubmit` | Send the verification back to us after you do what we asked. It sends only while we are waiting on you for something no filing answers |
 | **Products** | |
 | `agenta products create --name <name> -a <price>` | Create a one-time product, or a plan with `--subscription --interval week\|month\|year`. Add `--interval-count <n>` to bill every n of them (`--interval month --interval-count 3` is every 3 months). Add `--trial-days <n>`, and `--trial-amount <price>` for a paid trial |
 | `agenta products list` | List products and plans |
