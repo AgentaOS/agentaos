@@ -19,6 +19,7 @@ const BY_KEY: Record<string, FlagSpec> = {
 	output: { flags: '-o, --output <path>' },
 	email: { flags: '--email <email>' },
 	interval: { flags: '--interval <interval>' },
+	intervalCount: { flags: '--interval-count <n>' },
 	trialDays: { flags: '--trial-days <days>' },
 	successUrl: { flags: '--success-url <url>' },
 	cancelUrl: { flags: '--cancel-url <url>' },
@@ -27,23 +28,18 @@ const BY_KEY: Record<string, FlagSpec> = {
 	to: { flags: '--to <linkId>' },
 	url: { flags: '--url <url>' },
 	entity: { flags: '--entity <type>' },
-	legalName: { flags: '--legal-name <name>' },
-	registrationNumber: { flags: '--registration-number <number>' },
-	displayName: { flags: '--display-name <name>' },
 	country: { flags: '--country <code>' },
-	street: { flags: '--street <street>' },
-	city: { flags: '--city <city>' },
-	postal: { flags: '--postal <code>' },
-	addressCountry: { flags: '--address-country <code>' },
 	category: { flags: '--category <value>' },
 	delivery: { flags: '--delivery <value>' },
-	volume: { flags: '--volume <band>' },
 };
 
 /** Where 3.0.0 spelled a flag differently on one command. */
 const BY_OPERATION: Record<string, Record<string, FlagSpec>> = {
 	'audit.request': { description: { flags: '--description <text>' } },
-	'verify.submit': { description: { flags: '--description <text>' } },
+	'verify.submit': {
+		description: { flags: '--description <text>' },
+		website: { flags: '--no-website', help: 'You have no website: you invoice named clients' },
+	},
 	'audit.show': {
 		download: { flags: '--no-download', help: 'Return the link without saving the PDF' },
 	},

@@ -3,6 +3,13 @@ import { request, requestRaw, requestText } from '../utils/fetch.js';
 
 type Query = Record<string, string | number | undefined>;
 
+/** What a resource may set on one call, beyond what a caller of the SDK passes. */
+type CallOptions = RequestOptions & {
+	idempotencyKey?: string;
+	/** Sent as `X-Environment`. For the calls about a live-money fact, such as the ID check. */
+	environment?: 'test' | 'live';
+};
+
 export class BaseResource {
 	constructor(
 		protected readonly baseUrl: string,
@@ -20,7 +27,7 @@ export class BaseResource {
 		},
 	) {}
 
-	protected async getJson<T>(path: string, query?: Query, req?: RequestOptions): Promise<T> {
+	protected async getJson<T>(path: string, query?: Query, req?: CallOptions): Promise<T> {
 		return request<T>({
 			...this.transport(req),
 			method: 'GET',
@@ -29,11 +36,7 @@ export class BaseResource {
 		});
 	}
 
-	protected async postJson<T>(
-		path: string,
-		body?: unknown,
-		req?: RequestOptions & { idempotencyKey?: string },
-	): Promise<T> {
+	protected async postJson<T>(path: string, body?: unknown, req?: CallOptions): Promise<T> {
 		return request<T>({
 			...this.transport(req),
 			method: 'POST',
@@ -41,6 +44,16 @@ export class BaseResource {
 			query: this.scoped(),
 			body,
 			idempotencyKey: req?.idempotencyKey,
+		});
+	}
+
+	protected async patchJson<T>(path: string, body: unknown, req?: CallOptions): Promise<T> {
+		return request<T>({
+			...this.transport(req),
+			method: 'PATCH',
+			path,
+			query: this.scoped(),
+			body,
 		});
 	}
 
@@ -71,7 +84,7 @@ export class BaseResource {
 		});
 	}
 
-	private transport(req?: RequestOptions) {
+	private transport(req?: CallOptions) {
 		return {
 			baseUrl: this.baseUrl,
 			apiKey: this.apiKey,
@@ -82,7 +95,14 @@ export class BaseResource {
 			authMode: this.options.authMode,
 			// Per call (Stripe's per-request `stripeAccount`) wins over the client's.
 			business: req?.business ?? this.options.business,
+			environment: req?.environment,
 		};
+	}
+
+	/** The business this client acts for: the managed one when it acts for one, else the session's
+	 *  own. Undefined for an API key acting as itself, which is not told its business id. */
+	protected actingBusinessId(req?: RequestOptions): string | undefined {
+		return req?.business ?? this.options.business ?? this.options.orgId;
 	}
 
 	/** The query with `orgId` added when the client was given one. */

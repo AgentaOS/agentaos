@@ -46,6 +46,15 @@ export function count(n: number, singular: string, plural = `${singular}s`): str
 	return `${n} ${n === 1 ? singular : plural}`;
 }
 
+/**
+ * What follows a plan's price: `/month` when it bills every one unit, ` every 3 months` when
+ * it bills every several. Empty for a one-time product.
+ */
+export function cadence(interval: string | null | undefined, every = 1): string {
+	if (!interval) return '';
+	return every > 1 ? ` every ${count(every, interval)}` : `/${interval}`;
+}
+
 /** Join the parts that are set, one per line; an empty string is a blank line. */
 export function lines(...parts: Array<string | null | undefined | false>): string {
 	return parts.filter((part): part is string => typeof part === 'string').join('\n');

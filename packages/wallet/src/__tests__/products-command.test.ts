@@ -8,6 +8,7 @@ const plan: ProductView = {
 	name: 'Pro',
 	type: 'subscription',
 	billingInterval: 'month',
+	billingIntervalCount: 1,
 	amount: 29,
 	currency: 'EUR',
 	status: 'active',
@@ -47,8 +48,46 @@ describe('agenta products create — flags to API params', () => {
 		const built = buildCreateParams({ ...oneTime, subscription: true });
 		expect(built).toEqual({
 			ok: false,
-			error: '--subscription needs --interval month or --interval year.',
+			error: '--subscription needs --interval week, month or year.',
 		});
+	});
+
+	it('builds a weekly plan', () => {
+		const built = buildCreateParams({ ...oneTime, subscription: true, interval: 'week' });
+
+		expect(built).toMatchObject({ ok: true, params: { billingInterval: 'week' } });
+		expect(built.ok && built.params).not.toHaveProperty('billingIntervalCount');
+	});
+
+	it('builds a plan billed every 3 months', () => {
+		const built = buildCreateParams({
+			...oneTime,
+			subscription: true,
+			interval: 'month',
+			intervalCount: '3',
+		});
+
+		expect(built).toMatchObject({
+			ok: true,
+			params: { billingInterval: 'month', billingIntervalCount: 3 },
+		});
+	});
+
+	it.each(['0', '-1', '1.5', 'three'])('refuses the interval count %s', (intervalCount) => {
+		expect(
+			buildCreateParams({ ...oneTime, subscription: true, interval: 'month', intervalCount }),
+		).toEqual({ ok: false, error: '--interval-count must be a whole number from 1.' });
+	});
+
+	it('refuses an interval count on a one-time product', () => {
+		expect(buildCreateParams({ ...oneTime, intervalCount: '3' })).toEqual({
+			ok: false,
+			error: '--interval, --interval-count, --trial-days and --trial-amount need --subscription.',
+		});
+	});
+
+	it('refuses a daily plan', () => {
+		expect(buildCreateParams({ ...oneTime, subscription: true, interval: 'day' }).ok).toBe(false);
 	});
 
 	it('refuses plan-only flags on a one-time product', () => {
@@ -150,6 +189,24 @@ describe('agenta products create — flags to API params', () => {
 });
 
 describe('agenta products create — what the merchant reads back', () => {
+	it('names a monthly price as before', () => {
+		expect(productsCreate.describe(plan)).toContain('at €29.00/month.');
+	});
+
+	it('names a weekly price', () => {
+		const text = productsCreate.describe({ ...plan, billingInterval: 'week', amount: 5 });
+
+		expect(text).toContain('at €5.00/week.');
+	});
+
+	// "/month" on a plan that bills every 3 months would tell the seller the wrong price.
+	it('writes out a period of several units', () => {
+		const text = productsCreate.describe({ ...plan, billingIntervalCount: 3, amount: 49 });
+
+		expect(text).toContain('at €49.00 every 3 months.');
+		expect(text).not.toContain('/month');
+	});
+
 	it('says nothing about a trial on a plan that has none', () => {
 		expect(productsCreate.describe(plan)).not.toContain('New subscribers get');
 	});

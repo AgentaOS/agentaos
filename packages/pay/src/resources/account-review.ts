@@ -1,10 +1,13 @@
 import { NotFoundError } from '../errors.js';
 import type {
 	AccountReview,
+	AccountReviewDetails,
 	AuditRequested,
 	RequestAudit,
 	RequestOptions,
+	SaveEntity,
 	SubmitAccountReview,
+	SubmitVerification,
 } from '../types.js';
 import { BaseResource } from './base.js';
 
@@ -38,8 +41,33 @@ export class AccountReviewResource extends BaseResource {
 		}
 	}
 
-	/** Submit business details for verification. The server rejects a submit
-	 *  while a rejection cooldown is running or the account is on hold. */
+	/** The verification on file with what goes with it: the business's badge for its website,
+	 *  and the account's country. `review` is null when nothing is on file yet. */
+	async details(req?: RequestOptions): Promise<AccountReviewDetails> {
+		return this.getJson<AccountReviewDetails>(BASE_PATH, undefined, req);
+	}
+
+	/** Save who gets paid: the person in their own name, or their company. Files nothing. The ID
+	 *  check that follows is a person's or a company's by this choice, so it is saved first. */
+	async saveEntity(body: SaveEntity, req?: RequestOptions): Promise<AccountReview> {
+		const { review } = await this.postJson<ReviewEnvelope>(`${BASE_PATH}/entity`, body, req);
+		return review;
+	}
+
+	/** File what is sold and the four statements. The server refuses it until one test payment
+	 *  exists (`serverCode: 'test_payment_first'`), on a verified business, during a hold and
+	 *  during a waiting period. The ID check (`identity.start()`) opens once this is filed. */
+	async submitVerification(body: SubmitVerification, req?: RequestOptions): Promise<AccountReview> {
+		const { review } = await this.postJson<ReviewEnvelope>(`${BASE_PATH}/verify`, body, req);
+		return review;
+	}
+
+	/**
+	 * Submit business details through the older route, with a typed legal name and address.
+	 *
+	 * @deprecated Use `saveEntity()`, `submitVerification()` and `identity.start()`: the legal
+	 * name and the address then come from the ID check.
+	 */
 	async submit(body: SubmitAccountReview, req?: RequestOptions): Promise<AccountReview> {
 		const { review } = await this.postJson<ReviewEnvelope>(BASE_PATH, body, req);
 		return review;

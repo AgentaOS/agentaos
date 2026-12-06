@@ -30,6 +30,26 @@ function captureCall(): FetchCall[] {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('authMode', () => {
+	it('says an API key signs in as a key', () => {
+		expect(new AgentaOS('sk_test_abc123').authMode).toBe('api-key');
+	});
+
+	it('says a session token signs in as a person', () => {
+		expect(new AgentaOS('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1XzEifQ.c2ln').authMode).toBe('jwt');
+	});
+});
+
+describe('business', () => {
+	it('names the managed business the client acts for', () => {
+		expect(new AgentaOS('sk_test_abc123', { business: 'biz_9' }).business).toBe('biz_9');
+	});
+
+	it('is undefined for a client acting as itself', () => {
+		expect(new AgentaOS('sk_test_abc123').business).toBeUndefined();
+	});
+});
+
 describe('auth mode detection', () => {
 	it('sends x-api-key for an sk_test_ key', async () => {
 		const calls = captureCall();

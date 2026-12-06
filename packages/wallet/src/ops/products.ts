@@ -2,7 +2,7 @@ import type { CreatePaymentLinkParams, PaymentLink } from '@agentaos/pay';
 import { z } from 'zod';
 import { httpsUrl, issuesText, oneOf, pageLimit, positiveAmount } from './schema.js';
 import { type OperationGroup, operation } from './types.js';
-import { count, lines, money, moreLine } from './words.js';
+import { cadence, count, lines, money, moreLine } from './words.js';
 
 /**
  * A product is a payment link: a priced, reusable, shareable checkout. One-time
@@ -12,6 +12,7 @@ import { count, lines, money, moreLine } from './words.js';
  */
 
 const TRIAL_MESSAGE = '--trial-days must be a whole number of days, 1 to 730.';
+const INTERVAL_COUNT_MESSAGE = '--interval-count must be a whole number from 1.';
 
 const createInput = z.object({
 	name: z.string().min(1).describe('Product name buyers see'),
@@ -19,9 +20,17 @@ const createInput = z.object({
 	currency: z.string().optional().describe('Currency code (e.g. EUR, USD)'),
 	description: z.string().optional().describe('Description shown on the checkout page'),
 	subscription: z.boolean().optional().describe('Recurring plan instead of a one-time product'),
-	interval: oneOf(['month', 'year'], '--interval')
+	interval: oneOf(['week', 'month', 'year'], '--interval')
 		.optional()
-		.describe('Billing cadence for a plan: month or year'),
+		.describe('Billing cadence for a plan: week, month or year'),
+	intervalCount: z.coerce
+		.number({ invalid_type_error: INTERVAL_COUNT_MESSAGE })
+		.int(INTERVAL_COUNT_MESSAGE)
+		.min(1, INTERVAL_COUNT_MESSAGE)
+		.optional()
+		.describe(
+			'How many weeks, months or years between charges (default 1): 3 with interval month bills every 3 months. At most one year',
+		),
 	trialDays: z.coerce
 		.number({ invalid_type_error: TRIAL_MESSAGE })
 		.int(TRIAL_MESSAGE)
@@ -56,11 +65,11 @@ export function buildCreateParams(
 /** The rules that span two flags; zod checks one field at a time. */
 function planRuleBroken(input: CreateInput): string | null {
 	if (!input.subscription) {
-		return input.interval || hasTrial(input)
-			? '--interval, --trial-days and --trial-amount need --subscription.'
+		return input.interval || input.intervalCount !== undefined || hasTrial(input)
+			? '--interval, --interval-count, --trial-days and --trial-amount need --subscription.'
 			: null;
 	}
-	if (!input.interval) return '--subscription needs --interval month or --interval year.';
+	if (!input.interval) return '--subscription needs --interval week, month or year.';
 	// A price for a trial nobody gets is a price that is never charged; the API says the
 	// same, and a founder should hear it before the round-trip.
 	return input.trialAmount !== undefined && input.trialDays === undefined
@@ -84,6 +93,8 @@ function toParams(input: CreateInput): CreatePaymentLinkParams {
 	if (input.subscription) {
 		params.type = 'subscription';
 		params.billingInterval = input.interval;
+		// Left out for every one unit, which is what the API takes a missing count to mean.
+		if ((input.intervalCount ?? 1) > 1) params.billingIntervalCount = input.intervalCount;
 		if (input.trialDays !== undefined) params.trialPeriodDays = input.trialDays;
 		if (input.trialAmount !== undefined) params.trialAmount = input.trialAmount;
 	}
@@ -95,6 +106,8 @@ export interface ProductView {
 	name: string | null;
 	type: PaymentLink['type'];
 	billingInterval: PaymentLink['billingInterval'];
+	/** Units between charges: "every 3 months" is month and 3. 1 for a one-time product. */
+	billingIntervalCount: number;
 	amount: number;
 	currency: string;
 	status: PaymentLink['status'];
@@ -111,6 +124,7 @@ function productView(link: PaymentLink): ProductView {
 		name: link.name,
 		type: link.type,
 		billingInterval: link.billingInterval,
+		billingIntervalCount: link.billingIntervalCount ?? 1,
 		amount: link.amount,
 		currency: link.currency,
 		status: link.status,
@@ -122,10 +136,10 @@ function productView(link: PaymentLink): ProductView {
 	};
 }
 
-/** `€29.00/month` for a plan, `€49.00` for a one-time product. */
+/** `€29.00/month` or `€49.00 every 3 months` for a plan, `€49.00` for a one-time product. */
 function price(product: ProductView): string {
-	const cadence = product.billingInterval ? `/${product.billingInterval}` : '';
-	return `${money(product.amount, product.currency)}${cadence}`;
+	const period = cadence(product.billingInterval, product.billingIntervalCount);
+	return `${money(product.amount, product.currency)}${period}`;
 }
 
 /** What a new subscriber pays before the first full cycle, when there is a trial. */

@@ -69,7 +69,7 @@ const { open } = useAgentaOSCheckout();
 
 | `name` | `data` |
 |---|---|
-| `checkout.loaded` | `{ product: { name, type, billingInterval, trialDays }, currency, testMode }` |
+| `checkout.loaded` | `{ product: { name, type, billingInterval, billingIntervalCount, trialDays }, currency, testMode }` |
 | `checkout.completed` | `{ sessionId, kind: 'payment' \| 'trial' \| 'bank_transfer', email, amountMinor, currency, successUrl }` |
 | `checkout.closed` | `{}` — the overlay closed: by the buyer, by `close()`, or because the React component that opened it unmounted |
 | `checkout.error` | `{ code: 'not_loaded' \| 'not_found' \| 'unavailable', message }` |
