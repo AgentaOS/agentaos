@@ -5,7 +5,9 @@ import { CheckoutsResource } from './resources/checkouts.js';
 import { CustomersResource } from './resources/customers.js';
 import { DiscountCodesResource } from './resources/discount-codes.js';
 import { GoLiveResource } from './resources/go-live.js';
+import { IdentityResource } from './resources/identity.js';
 import { InvoicesResource } from './resources/invoices.js';
+import { OrgsResource } from './resources/orgs.js';
 import { PaymentLinksResource } from './resources/payment-links.js';
 import { SubscriptionsResource } from './resources/subscriptions.js';
 import { TransactionsResource } from './resources/transactions.js';
@@ -26,6 +28,18 @@ export class AgentaOS {
 	readonly discountCodes: DiscountCodesResource;
 	readonly goLive: GoLiveResource;
 	readonly accountReview: AccountReviewResource;
+	/** The seller's own ID check. A signed-in person's calls: the server refuses a key. */
+	readonly identity: IdentityResource;
+	/** The business itself: its name. */
+	readonly orgs: OrgsResource;
+	/**
+	 * How this client signs in: with an API key, or with a person's session token (`jwt`, from
+	 * `agenta login`). Some steps are a person's only, such as opening an ID check.
+	 */
+	readonly authMode: 'api-key' | 'jwt';
+	/** The managed business this client acts for (`options.business`), or undefined when it
+	 *  acts as itself. */
+	readonly business?: string;
 	readonly businesses: BusinessesResource;
 	/** Where payouts go: the bank accounts of a business, or of the businesses you manage. */
 	readonly bankAccounts: BankAccountsResource;
@@ -74,6 +88,10 @@ export class AgentaOS {
 		this.discountCodes = new DiscountCodesResource(baseUrl, apiKey, resourceOptions);
 		this.goLive = new GoLiveResource(baseUrl, apiKey, resourceOptions);
 		this.accountReview = new AccountReviewResource(baseUrl, apiKey, resourceOptions);
+		this.identity = new IdentityResource(baseUrl, apiKey, resourceOptions);
+		this.orgs = new OrgsResource(baseUrl, apiKey, resourceOptions);
+		this.authMode = resourceOptions.authMode;
+		this.business = resourceOptions.business;
 		this.businesses = new BusinessesResource(baseUrl, apiKey, resourceOptions);
 		this.bankAccounts = new BankAccountsResource(baseUrl, apiKey, resourceOptions);
 		this.webhooks = new WebhooksResource();

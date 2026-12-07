@@ -14,7 +14,7 @@ import { snakeToCamel } from './transform.js';
 interface RequestOptions {
 	baseUrl: string;
 	apiKey: string;
-	method: 'GET' | 'POST' | 'DELETE';
+	method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
 	path: string;
 	query?: Record<string, string | number | undefined>;
 	body?: unknown;
@@ -26,7 +26,15 @@ interface RequestOptions {
 	authMode?: 'api-key' | 'jwt';
 	/** Act for a business the key's platform manages: sent as `AgentaOS-Account` (Stripe's `Stripe-Account`). */
 	business?: string;
+	/**
+	 * Test or live, for this call, sent as `X-Environment`. Only a session token needs it: the
+	 * server reads a session with no header as test, and takes a key's mode from the key itself.
+	 */
+	environment?: 'test' | 'live';
 }
+
+/** The methods that carry a JSON body. */
+const WITH_BODY: ReadonlySet<RequestOptions['method']> = new Set(['POST', 'PATCH']);
 
 function buildUrl(
 	baseUrl: string,
@@ -67,13 +75,31 @@ async function handleErrorResponse(
 	} catch {
 		// body stays empty
 	}
+	const error = errorOf(response, body, requestId);
+	if (typeof body.code === 'string') error.serverCode = body.code;
+	throw error;
+}
 
-	const message =
-		typeof body.message === 'string'
-			? body.message
-			: typeof body.error === 'string'
-				? body.error
-				: `Request failed with status ${response.status}`;
+/**
+ * The server's own words for a refusal. One sentence for a rule it refused by; a list of
+ * sentences from its request validation, joined here so none is lost behind "Bad Request".
+ */
+function messageOf(body: Record<string, unknown>): string | undefined {
+	if (typeof body.message === 'string') return body.message;
+	if (Array.isArray(body.message)) {
+		const sentences = body.message.filter((part): part is string => typeof part === 'string');
+		if (sentences.length > 0) return sentences.join('; ');
+	}
+	return typeof body.error === 'string' ? body.error : undefined;
+}
+
+/** The error class for the status, with the server's message. */
+function errorOf(
+	response: Response,
+	body: Record<string, unknown>,
+	requestId: string | undefined,
+): AgentaOSError {
+	const message = messageOf(body) ?? `Request failed with status ${response.status}`;
 
 	switch (response.status) {
 		case 400: {
@@ -87,33 +113,38 @@ async function handleErrorResponse(
 							message: e.message,
 						}))
 					: [];
-			throw new ValidationError(message, errors, requestId);
+			return new ValidationError(message, errors, requestId);
 		}
 		case 401:
-			throw new AuthenticationError(message, requestId);
+			return new AuthenticationError(message, requestId);
 		case 403:
-			throw new PermissionError(message, requestId);
+			return new PermissionError(message, requestId);
 		case 404:
-			throw new NotFoundError(
+			return new NotFoundError(
 				'Resource not found. Ensure the resource belongs to your organization.',
 				requestId,
 			);
 		case 409:
-			throw new IdempotencyError(message, requestId);
+			return new IdempotencyError(message, requestId);
 		case 429: {
 			const retryAfterHeader = response.headers.get('retry-after');
 			const retryAfter = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) * 1000 : 60_000;
-			throw new RateLimitError(
-				`Rate limited. Retry after ${retryAfter}ms. Consider reducing request frequency.`,
+			// A limit the server worded itself comes with its own code ("Too many website checks.
+			// Try again in an hour."); a general throttle does not, and gets these words.
+			const worded = typeof body.code === 'string' && typeof body.message === 'string';
+			return new RateLimitError(
+				worded
+					? message
+					: `Rate limited. Retry after ${retryAfter}ms. Consider reducing request frequency.`,
 				retryAfter,
 				requestId,
 			);
 		}
 		default:
 			if (response.status >= 500) {
-				throw new ApiError(message, response.status, requestId);
+				return new ApiError(message, response.status, requestId);
 			}
-			throw new AgentaOSError(message, response.status, 'unknown_error', requestId);
+			return new AgentaOSError(message, response.status, 'unknown_error', requestId);
 	}
 }
 
@@ -132,8 +163,10 @@ export async function request<T>(options: RequestOptions): Promise<T> {
 		headers['x-api-key'] = apiKey;
 	}
 	if (options.business) headers['agentaos-account'] = options.business;
+	if (options.environment) headers['x-environment'] = options.environment;
 
-	if (method === 'POST' && body !== undefined) {
+	const sendsBody = WITH_BODY.has(method) && body !== undefined;
+	if (sendsBody) {
 		headers['content-type'] = 'application/json';
 	}
 
@@ -142,7 +175,7 @@ export async function request<T>(options: RequestOptions): Promise<T> {
 	}
 
 	// Server DTOs use camelCase — don't transform request bodies
-	const serializedBody = method === 'POST' && body !== undefined ? JSON.stringify(body) : undefined;
+	const serializedBody = sendsBody ? JSON.stringify(body) : undefined;
 
 	let lastError: Error | undefined;
 
