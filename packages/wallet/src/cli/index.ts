@@ -41,12 +41,12 @@ ${dim('Getting started:')}
   $ agenta logout                        Clear session
 
 ${dim('Going live (start here):')}
+  $ agenta verify declaration            What --accept-declaration accepts
+  $ agenta verify submit                 File what you sell, and get your ID check link
+  $ agenta verify status                 Where the verification has got to
+  $ agenta verify resubmit               Send it back after answering what we asked
   $ agenta audit request --url <url>     Get the free Revenue & Pricing Audit
   $ agenta audit show                    Read it and save the PDF once written
-  $ agenta verify declaration            What --accept-declaration attests to
-  $ agenta verify submit                 Submit business verification
-  $ agenta verify status                 Where the review has got to
-  $ agenta verify resubmit               Reapply after making changes we asked for
 
 ${dim('Products (what you sell):')}
   $ agenta products create -n Pro -a 29  Create a product or a subscription plan

@@ -72,7 +72,20 @@ const pro = await agentaos.paymentLinks.create({
 });
 
 console.log(pro.checkoutUrl); // https://app.agentaos.ai/pay/...
+
+// A plan billed every 3 months. `billingInterval` is 'week', 'month' or 'year';
+// `billingIntervalCount` (default 1) is how many of them pass between charges.
+const quarterly = await agentaos.paymentLinks.create({
+  name: 'Pro, quarterly',
+  amount: 79,
+  currency: 'EUR',
+  type: 'subscription',
+  billingInterval: 'month',
+  billingIntervalCount: 3,
+});
 ```
+
+A plan bills at least once a year: up to 52 weeks, 12 months or 1 year. Once a plan has subscribers its billing period is fixed (`billingPeriodLocked` on `retrieve()`); make a new product for another period.
 
 Leave out `trialAmount` for a free trial. `amount` is always the recurring price, charged when the trial ends. Other options are `description`, `imageUrl`, `successUrl`, `cancelUrl`, `webhookUrl`, `taxRateId`, `metadata`, `expiresAt` and `checkoutFields`.
 
@@ -125,7 +138,7 @@ await agentaos.subscriptions.changePlan('sub-id', {
 });
 ```
 
-An upgrade charges the prorated difference now. A downgrade starts at the end of the current period and charges nothing today. The target plan must have the same currency and billing interval.
+An upgrade charges the prorated difference now. A downgrade starts at the end of the current period and charges nothing today. The target plan must have the same currency and billing period: the same `billingInterval` and `billingIntervalCount`.
 
 Amounts that end in `Minor` are integers in minor units: `1999` is 19.99.
 

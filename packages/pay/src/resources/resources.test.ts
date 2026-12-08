@@ -5,6 +5,7 @@ import { AgentaOS } from '../client.js';
 interface FetchCall {
 	url: string;
 	method?: string;
+	headers: Record<string, string>;
 	body?: string;
 }
 
@@ -17,6 +18,7 @@ function stubRoutes(responseBody: unknown = { ok: true }, status = 200): FetchCa
 			calls.push({
 				url: String(url),
 				method: init?.method,
+				headers: (init?.headers ?? {}) as Record<string, string>,
 				body: init?.body as string | undefined,
 			});
 			const isText = typeof responseBody === 'string';
@@ -619,14 +621,135 @@ describe('accountReview', () => {
 			checklist: { audit: { requestedAt: '2026-09-09T10:00:00Z' } },
 		});
 	});
+
+	it('details → the review with who gets paid, the badge and the account country', async () => {
+		const calls = stubRoutes({
+			review: { ...review, paid_as_chosen: true, paid_as_locked: false },
+			badge: { token: 'tok_1', snippet: '<a>light</a>', snippetDark: '<a>dark</a>' },
+			prefill: { legal_name_default: null, tax_country_default: 'EE', address_default: null },
+		});
+		const res = await client().accountReview.details();
+		expect(calls[0]?.method).toBe('GET');
+		expect(pathOf(calls[0])).toBe('/api/v1/gateway/account-review');
+		expect(res.review).toMatchObject({ paidAsChosen: true, paidAsLocked: false });
+		expect(res.badge).toEqual({
+			token: 'tok_1',
+			snippet: '<a>light</a>',
+			snippetDark: '<a>dark</a>',
+		});
+		expect(res.prefill.taxCountryDefault).toBe('EE');
+	});
+
+	it('details → a null review when nothing is on file yet, with the badge all the same', async () => {
+		stubRoutes({
+			review: null,
+			badge: { token: 'tok_1', snippet: '<a>light</a>', snippetDark: '<a>dark</a>' },
+			prefill: { legal_name_default: null, tax_country_default: null, address_default: null },
+		});
+		const res = await client().accountReview.details();
+		expect(res.review).toBeNull();
+		expect(res.badge.snippet).toBe('<a>light</a>');
+	});
+
+	it('saveEntity → POST /api/v1/gateway/account-review/entity with the body untouched', async () => {
+		const calls = stubRoutes({ review });
+		const body = { entityType: 'individual' as const, country: 'MK', taxNumber: '4030000000000' };
+		const res = await client().accountReview.saveEntity(body);
+		expect(calls[0]?.method).toBe('POST');
+		expect(pathOf(calls[0])).toBe('/api/v1/gateway/account-review/entity');
+		expect(JSON.parse(calls[0]?.body ?? '{}')).toEqual(body);
+		expect(res).toMatchObject({ status: 'in_review' });
+	});
+
+	it('submitVerification → POST /api/v1/gateway/account-review/verify with the body untouched', async () => {
+		const calls = stubRoutes({ review });
+		const body = {
+			productSource: 'page' as const,
+			productUrl: 'https://acme.example',
+			productDescription: 'Invoices for freelancers',
+			productCategory: 'saas',
+			declarationAccepted: true as const,
+		};
+		const res = await client().accountReview.submitVerification(body);
+		expect(calls[0]?.method).toBe('POST');
+		expect(pathOf(calls[0])).toBe('/api/v1/gateway/account-review/verify');
+		expect(JSON.parse(calls[0]?.body ?? '{}')).toEqual(body);
+		expect(res).toMatchObject({ status: 'in_review' });
+	});
 });
 
-describe('orgId option', () => {
-	function sessionClient(orgId?: string): AgentaOS {
-		const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1XzEifQ.c2ln';
-		return new AgentaOS(jwt, { baseUrl: 'https://api.example.com', orgId });
-	}
+describe('identity', () => {
+	it('start → POST /api/v1/gateway/identity/start, as live, with an empty body', async () => {
+		const calls = stubRoutes({
+			sessionId: 's_1',
+			url: 'https://verify.example/s_1',
+			status: 'Not Started',
+		});
+		const res = await sessionClient('org_1').identity.start();
+		expect(calls[0]?.method).toBe('POST');
+		expect(pathOf(calls[0])).toBe('/api/v1/gateway/identity/start');
+		expect(calls[0]?.headers['x-environment']).toBe('live');
+		expect(JSON.parse(calls[0]?.body ?? 'null')).toEqual({});
+		expect(res).toEqual({
+			sessionId: 's_1',
+			url: 'https://verify.example/s_1',
+			status: 'Not Started',
+		});
+	});
 
+	it('get → GET /api/v1/gateway/identity, as live', async () => {
+		const calls = stubRoutes({
+			verified: false,
+			verifiedAt: null,
+			status: 'In Progress',
+			inProgress: true,
+			inReview: false,
+			declined: false,
+			blocked: false,
+		});
+		const res = await sessionClient('org_1').identity.get();
+		expect(calls[0]?.method).toBe('GET');
+		expect(pathOf(calls[0])).toBe('/api/v1/gateway/identity');
+		expect(calls[0]?.headers['x-environment']).toBe('live');
+		expect(res).toMatchObject({ verified: false, inProgress: true, inReview: false });
+	});
+});
+
+describe('orgs', () => {
+	it('update → PATCH /api/v1/orgs/<the session business> with the name only', async () => {
+		const calls = stubRoutes({ id: 'org_1', name: 'Acme' });
+		const res = await sessionClient('org_1').orgs.update({ name: 'Acme' });
+		expect(calls[0]?.method).toBe('PATCH');
+		expect(pathOf(calls[0])).toBe('/api/v1/orgs/org_1');
+		expect(JSON.parse(calls[0]?.body ?? '{}')).toEqual({ name: 'Acme' });
+		expect(res).toMatchObject({ id: 'org_1', name: 'Acme' });
+	});
+
+	it('update → the managed business when the client acts for one', async () => {
+		const calls = stubRoutes({ id: 'biz_9', name: 'Client Co' });
+		const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1XzEifQ.c2ln';
+		const acting = new AgentaOS(jwt, {
+			baseUrl: 'https://api.example.com',
+			orgId: 'org_1',
+			business: 'biz_9',
+		});
+		await acting.orgs.update({ name: 'Client Co' });
+		expect(pathOf(calls[0])).toBe('/api/v1/orgs/biz_9');
+	});
+
+	it('update → refuses an API key acting as itself, before any request', async () => {
+		const calls = stubRoutes();
+		await expect(client().orgs.update({ name: 'Acme' })).rejects.toThrow(/business id/);
+		expect(calls).toHaveLength(0);
+	});
+});
+
+function sessionClient(orgId?: string): AgentaOS {
+	const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1XzEifQ.c2ln';
+	return new AgentaOS(jwt, { baseUrl: 'https://api.example.com', orgId });
+}
+
+describe('orgId option', () => {
 	it('never sends orgId for an API key, even when the option is set', async () => {
 		const calls = stubRoutes({ 'GET /api/v1/gateway/customers': { items: [], total: 0 } });
 		const client = new AgentaOS('sk_test_abc123', {
