@@ -30,6 +30,29 @@ describe('webhooks.verify — valid signatures', () => {
 		expect(event.data).toMatchObject({ sessionId: 's_1', linkId: 'l_1', payerType: 'agent' });
 	});
 
+	it('returns a refund event with its fields camelized', () => {
+		const payload = JSON.stringify({
+			type: 'refund.created',
+			business: 'org_1',
+			data: {
+				transaction_id: 'tx_1',
+				session_id: 's_1',
+				amount_minor: 4999,
+				currency: 'eur',
+				livemode: true,
+			},
+		});
+		const event = new WebhooksResource().verify(payload, sign(payload, SECRET, nowSec()), SECRET);
+		if (event.type !== 'refund.created') throw new Error(`unexpected type ${event.type}`);
+		expect(event.data).toEqual({
+			transactionId: 'tx_1',
+			sessionId: 's_1',
+			amountMinor: 4999,
+			currency: 'eur',
+			livemode: true,
+		});
+	});
+
 	it('accepts a Buffer payload', () => {
 		const ts = nowSec();
 		const signature = sign(VALID_PAYLOAD, SECRET, ts);
