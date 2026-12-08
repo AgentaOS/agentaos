@@ -1,4 +1,11 @@
 export class AgentaOSError extends Error {
+	/**
+	 * The server's own code for this refusal, when it sent one: `test_payment_first`,
+	 * `client_must_verify`, `paid_as_locked`. `code` names the class of error (one per HTTP
+	 * status); this says which rule refused the request.
+	 */
+	serverCode?: string;
+
 	constructor(
 		message: string,
 		readonly status: number,

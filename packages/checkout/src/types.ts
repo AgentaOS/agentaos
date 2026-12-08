@@ -40,7 +40,10 @@ export interface CheckoutLoadedData {
 	product: {
 		name: string;
 		type: 'one_time' | 'subscription';
-		billingInterval: 'month' | 'year' | null;
+		billingInterval: 'week' | 'month' | 'year' | null;
+		/** How many `billingInterval` units pass between charges ("every 3 months" is `'month'`
+		 *  and `3`); null on a one-time product. */
+		billingIntervalCount: number | null;
 		trialDays: number;
 	};
 	currency: string;

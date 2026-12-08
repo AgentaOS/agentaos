@@ -85,6 +85,9 @@ export interface CheckoutField {
 	options?: string[];
 }
 
+/** The unit a subscription plan bills on. With `billingIntervalCount` it makes the period. */
+export type BillingInterval = 'week' | 'month' | 'year';
+
 export interface CreatePaymentLinkParams {
 	amount: number;
 	/** 'EUR' | 'USD', default from org settings */
@@ -111,7 +114,14 @@ export interface CreatePaymentLinkParams {
 	/** 'one_time' (default) or 'subscription' for recurring billing. */
 	type?: 'one_time' | 'subscription';
 	/** Billing cadence — REQUIRED when type is 'subscription', omit otherwise. */
-	billingInterval?: 'month' | 'year';
+	billingInterval?: BillingInterval;
+	/**
+	 * How many weeks, months or years pass between charges; 1 when left out.
+	 * `billingInterval: 'month'` with `billingIntervalCount: 3` bills every 3 months.
+	 * A plan bills at least once a year: up to 52 weeks, 12 months or 1 year.
+	 * Subscription links only.
+	 */
+	billingIntervalCount?: number;
 	/** Trial length in days (1–730). Subscription links only. */
 	trialPeriodDays?: number;
 	/**
@@ -140,7 +150,18 @@ export interface PaymentLink {
 	/** 'one_time' or 'subscription'. */
 	type: 'one_time' | 'subscription';
 	/** Set only for subscription links; null for one-time links. */
-	billingInterval: 'month' | 'year' | null;
+	billingInterval: BillingInterval | null;
+	/**
+	 * How many `billingInterval` units pass between charges: "every 3 months" is `'month'`
+	 * and `3`. Always 1 on a one-time link. Read it together with `billingInterval`, or an
+	 * every-3-months plan looks monthly.
+	 */
+	billingIntervalCount: number;
+	/**
+	 * On `retrieve()` only: the plan has running subscribers, so its billing period cannot be
+	 * changed. Make a new product for another period.
+	 */
+	billingPeriodLocked?: boolean;
 	/** Trial length in days on a subscription link; null when there is no trial. */
 	trialPeriodDays: number | null;
 	/** What the trial costs, in currency units, for the whole trial; null when it is free. */
@@ -329,7 +350,9 @@ export interface Subscription {
 	planName: string | null;
 	/** Same UUID as `checkouts.create({ linkId })` / product page Copy link ID. */
 	linkId: string;
-	billingInterval: 'month' | 'year' | null;
+	billingInterval: BillingInterval | null;
+	/** How many `billingInterval` units pass between charges: "every 3 months" is `'month'` and `3`. */
+	billingIntervalCount: number;
 	status: SubscriptionStatus;
 	/** Per-cycle amount in integer minor units (e.g. 1999 = €19.99). */
 	unitAmountMinor: number;
@@ -605,6 +628,78 @@ export interface RfiItem {
 	at: string;
 }
 
+/** Where the verification stands, as the Go live row says it. Mirrors `GoLiveVerifyRowState`. */
+export type GoLiveVerifyRowState =
+	| 'not_started'
+	| 'partly_done'
+	| 'checking'
+	| 'person'
+	| 'verified'
+	| 'rejected'
+	| 'on_hold';
+
+/** The one next step on verification. Mirrors `VerifyStepKind`
+ *  (server: client-core/src/shared/verify-next-step.ts). */
+export type VerifyStepKind =
+	| 'start'
+	| 'id_check'
+	| 'answer_asks'
+	| 'resubmit'
+	| 'wait_check'
+	| 'wait_review'
+	| 'wait_cooldown'
+	| 'on_hold'
+	| 'done';
+
+/** The server decides the step; `kind` is the step whoever asks. `label` and `action` are the
+ *  dashboard's button: for a viewer who may not act, the label says who can and the action is null. */
+export interface VerifyNextStep {
+	kind: VerifyStepKind;
+	label: string | null;
+	action: 'open_form' | 'open_id_check' | 'open_asks' | null;
+}
+
+/** The verify row, render-ready: one state and its whole sentence. Mirrors `GoLiveVerifyRow`. */
+export interface GoLiveVerifyRow {
+	state: GoLiveVerifyRowState;
+	line: string;
+	/** The day an answer was promised by, while a manual review is running. */
+	emailBy: string | null;
+	legalName: string | null;
+	checkedAt: string | null;
+}
+
+/** One thing we asked the seller to change. Mirrors `GoLiveAsk`. */
+export interface GoLiveAsk {
+	id: string;
+	/** Our own words. */
+	text: string;
+	askedOn: string;
+	/** Where it is answered. Null for a question, which is answered by email. */
+	place: 'who' | 'site' | 'sell' | 'business_name' | null;
+}
+
+/** One of the three things a seller gives us to accept live payments. Mirrors `GoLiveThing`. */
+export interface GoLiveThing {
+	key: 'test_payment' | 'product' | 'id_check';
+	title: string;
+	/** `waiting`: the next move is ours. `asked`: we asked them to change something in it. */
+	state: 'todo' | 'waiting' | 'asked' | 'done';
+	line: string;
+	asks: GoLiveAsk[];
+}
+
+/** The Go live page: the three things in order, each with its state and sentence. Mirrors
+ *  `GoLiveThings` (server: gateway/domain/go-live-things.ts). */
+export interface GoLiveThings {
+	heading: string;
+	line: string | null;
+	things: [GoLiveThing, GoLiveThing, GoLiveThing];
+	/** What we asked that belongs to none of the three: a question, or the name buyers see. */
+	questions: GoLiveAsk[];
+	done: number;
+}
+
 /** Mirrors `GoLiveReadiness` (server: gateway/go-live/go-live.service.ts). Only
  *  the fields the CLI actually prints are declared. */
 export interface GoLiveReadiness {
@@ -615,7 +710,19 @@ export interface GoLiveReadiness {
 	progress: { done: number; total: number };
 	rejectReason: string | null;
 	cooldownUntil: string | null;
+	/** When a rejected business may apply again, as it reads it. Null: it can apply now. */
+	resubmitLine: string | null;
 	heldReason: string | null;
+	/** False while the business is still named by the sign-up email. */
+	profileDone: boolean;
+	/** Whether this caller is an owner or admin. False for an API key, which has no role. */
+	canNameBusiness: boolean;
+	/** The company this business borrows its verification from, when it is an app of one. */
+	legalEntity: { orgId: string; name: string; verified: boolean } | null;
+	/** The verify row, and the one next step on it. Print these; work nothing out. */
+	verify: GoLiveVerifyRow & { next: VerifyNextStep };
+	/** The three things we need to accept live payments. */
+	things: GoLiveThings;
 	/** Open change requests only. Non-null means the merchant owes us something. */
 	rfi: { question: string; askedAt: string; items: RfiItem[] } | null;
 	/** Null until they ask for one. `reportUrl` is null while it is being written. */
@@ -697,6 +804,8 @@ export interface AccountReviewChecklist {
 	productCategory?: string;
 	deliveryMethod?: string;
 	volumeBand?: string;
+	/** The seller's own tax number, saved with who gets paid (own name only). */
+	taxNumber?: string;
 	/** The free Revenue & Pricing Audit. Merchant writes `requestedAt`; ops
 	 *  fills the rest when the report is done. Gates nothing. */
 	audit?: {
@@ -730,6 +839,93 @@ export interface AccountReview {
 	heldReason: string | null;
 	/** Open change requests only. Non-null means the merchant owes us something. */
 	rfi: { question: string; askedAt: string; items: RfiItem[] } | null;
+	/** Who gets paid (the person, or a company) was chosen. Until then `entityType` is only the
+	 *  default, which nobody chose. */
+	paidAsChosen: boolean;
+	/** An ID check is on file for the kind chosen: the merchant can no longer change it. */
+	paidAsLocked: boolean;
+}
+
+/** The business's badge for its website, ready to paste: for a light footer and a dark one. */
+export interface WebsiteBadge {
+	token: string;
+	snippet: string;
+	snippetDark: string;
+}
+
+/** What `accountReview.details()` returns (server: `GetAccountReviewResponse`). */
+export interface AccountReviewDetails {
+	/** Null when nothing is on file yet. */
+	review: AccountReview | null;
+	badge: WebsiteBadge;
+	prefill: {
+		/** The account's country, which applies when a filing names none. */
+		taxCountryDefault: string | null;
+	};
+}
+
+/** Body for `accountReview.saveEntity()` (server: `SaveEntityDto`): who gets paid. */
+export interface SaveEntity {
+	entityType: AccountReviewEntityType;
+	/** ISO 3166-1 alpha-2. Absent, the account's country applies. */
+	country?: string;
+	/** Own name only. */
+	taxNumber?: string;
+}
+
+/**
+ * Body for `accountReview.submitVerification()` (server: `SubmitVerificationDto`): what is
+ * sold, and the four statements. Without `entityType` it files the product alone and keeps who
+ * gets paid as `saveEntity()` saved it.
+ */
+export interface SubmitVerification {
+	entityType?: AccountReviewEntityType;
+	country?: string;
+	registrationNumber?: string;
+	taxNumber?: string;
+	/** `page`: a product page we read. `invoices`: no website, the seller invoices named clients. */
+	productSource: 'page' | 'invoices';
+	/** Required for `page`. http(s) only. */
+	productUrl?: string;
+	/** What is sold, in the seller's words. */
+	productDescription: string;
+	productCategory?: string;
+	/** The four statements. The server refuses anything but `true`. */
+	declarationAccepted: true;
+}
+
+/** What `identity.start()` returns (server: `StartedVerification`). */
+export interface IdentityCheckStart {
+	sessionId: string;
+	/** The hosted ID check, for the person to open. Once the check has passed, or when its
+	 *  partner cannot be read, this is a dashboard page and not a check. */
+	url: string;
+	status: string;
+}
+
+/** Where the ID check stands (server: `VerificationView`). Only what the CLI reads is declared. */
+export interface IdentityCheck {
+	verified: boolean;
+	verifiedAt: string | null;
+	/** Null when never started. */
+	status: string | null;
+	/** The person still has something to do in it. */
+	inProgress: boolean;
+	/** Sent, and its partner is deciding. */
+	inReview: boolean;
+	declined: boolean;
+	blocked: boolean;
+}
+
+/** A business, as `orgs.update()` returns it. Only what the CLI reads is declared. */
+export interface Org {
+	id: string;
+	name: string | null;
+}
+
+/** Body for `orgs.update()`: the name buyers see. No "@", at most 100 characters. */
+export interface UpdateOrg {
+	name: string;
 }
 
 /** The five things we check on the merchant's own live site before approving. */
@@ -765,7 +961,7 @@ export interface SubmitAccountReviewChecklist {
 	site_checklist?: SiteChecklist;
 }
 
-/** Body for `accountReview.submit()` (server: `SubmitAccountReviewDto`). */
+/** Body for `accountReview.submit()` (server: `SubmitAccountReviewDto`): the older route. */
 export interface SubmitAccountReview {
 	entityType: AccountReviewEntityType;
 	/** Registered company name, or the individual's full legal name. */
@@ -884,6 +1080,22 @@ export interface DisputeData {
 	livemode: boolean;
 }
 
+/** `refund.created`: a sale was refunded and the buyer got the whole amount back. Take back what
+ *  the buyer got. A sale is refunded once, but the event can arrive again under a new event id, so
+ *  deduplicate on `transactionId`. */
+export interface RefundCreatedData {
+	/** The refunded sale: the sale's `checkout.session.completed` event id without `evt_`. */
+	transactionId: string;
+	/** The checkout the buyer paid through, as its `checkout.session.completed` carried it. Null
+	 *  when the sale has no checkout on record. */
+	sessionId: string | null;
+	/** What went back to the buyer, VAT included, in integer minor units. */
+	amountMinor: number;
+	/** Lowercase ISO code, e.g. `eur`. */
+	currency: string;
+	livemode: boolean;
+}
+
 /** `account.updated` (Connect, Stripe's name): a business's verification changed. Field names are
  *  camelCase, as `webhooks.verify()` returns every event (the wire JSON is snake_case). */
 export interface AccountUpdatedData {
@@ -930,6 +1142,7 @@ export type WebhookEvent = (
 	| { type: 'subscription.payment_failed'; data: SubscriptionData }
 	| { type: 'subscription.updated'; data: SubscriptionData }
 	| { type: 'subscription.canceled'; data: SubscriptionData }
+	| { type: 'refund.created'; data: RefundCreatedData }
 	| { type: 'dispute.created'; data: DisputeData }
 	| { type: 'dispute.closed'; data: DisputeData }
 	| { type: 'account.updated'; data: AccountUpdatedData }

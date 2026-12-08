@@ -1,13 +1,16 @@
 import { writeFileSync } from 'node:fs';
 import type { z } from 'zod';
+import { getSessionOrg, storeSessionOrg } from '../lib/session-store.js';
 import { auditShow } from '../ops/audit.js';
 import { invoicesReceipt } from '../ops/invoices.js';
 import type { Operation, OperationInput } from '../ops/types.js';
+import { verifySubmit } from '../ops/verify.js';
 
 /**
- * The two things only a CLI can do with a result: write a file next to the
- * merchant. The operations return the bytes or the link; this layer saves them
- * and says where, so `describe` can name the file.
+ * What only a CLI can do with a result: write a file next to the merchant, and keep what it
+ * stores about the session true. The operations return the bytes, the link or the new name;
+ * this layer saves them, so `describe` can name the file and the next command names the
+ * business right.
  */
 
 interface SideEffect<I extends OperationInput = OperationInput, O = unknown> {
@@ -40,7 +43,22 @@ const saveReceipt = sideEffect(invoicesReceipt, async (input, result) => {
 	return { ...result, pdfBase64: null, saved };
 });
 
-const SIDE_EFFECTS: readonly SideEffect[] = [saveAuditReport, saveReceipt];
+/**
+ * The CLI keeps the business name with the session, to say who is signed in. A rename by
+ * `verify submit` reaches it here. Only the session's own business: one renamed with
+ * `--business` is a managed business, which the session does not name.
+ */
+const rememberBusinessName = sideEffect(verifySubmit, async (_input, result) => {
+	const named = result.business;
+	if (!named) return result;
+	const session = await getSessionOrg();
+	if (session?.orgId === named.id) {
+		await storeSessionOrg({ orgId: named.id, orgName: named.name });
+	}
+	return result;
+});
+
+const SIDE_EFFECTS: readonly SideEffect[] = [saveAuditReport, saveReceipt, rememberBusinessName];
 
 export async function applySideEffect(
 	op: Operation,
