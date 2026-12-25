@@ -435,7 +435,7 @@ export interface CancelSubscriptionResult {
 }
 
 /**
- * `upgrade` = the new plan costs more per cycle (charged now); `downgrade` =
+ * `upgrade` = the new plan costs more per cycle (paid now); `downgrade` =
  * the same or less (scheduled for the period end); `revert` = the target is
  * the current plan while a downgrade is pending — cancels that downgrade,
  * nothing charged, nothing scheduled.
@@ -450,7 +450,7 @@ export type PlanChangeDirection = 'upgrade' | 'downgrade' | 'revert';
 export interface PlanChangePreview {
 	direction: PlanChangeDirection;
 	currency: string;
-	/** Charged now, integer minor units. Always 0 for a downgrade. */
+	/** Due now, integer minor units. Always 0 for a downgrade, and 0 during a free trial. */
 	dueTodayMinor: number;
 	dueTodayVatMinor: number;
 	/** ISO 8601. Upgrade: now. Downgrade: the current period end. */
@@ -459,8 +459,13 @@ export interface PlanChangePreview {
 	nextInvoiceMinor: number;
 	nextInvoiceVatMinor: number;
 	nextInvoiceAt: string;
-	/** Unix seconds. Pass back to `changePlan` so the charge matches this quote. */
+	/** Unix seconds. Pass back to `changePlan` so a charge on the saved card matches this quote. */
 	prorationDate: number;
+	/**
+	 * `true`: `changePlan` answers with a `paymentUrl` where the subscriber pays this upgrade.
+	 * `false`: it applies at once (a downgrade, a revert, or an upgrade on the saved card).
+	 */
+	requiresBuyerConfirmation: boolean;
 }
 
 export interface ChangePlanParams {
@@ -468,10 +473,25 @@ export interface ChangePlanParams {
 	targetLinkId: string;
 	/** From `previewPlanChange().prorationDate`. */
 	prorationDate: number;
+	/** Your page (https). After paying for an upgrade the subscriber gets a button back to it. */
+	returnUrl?: string;
 }
 
 export type ChangePlanResult =
 	| {
+			/** Nothing is charged and the plan stays until the subscriber pays on `paymentUrl`. */
+			direction: 'upgrade';
+			applied: false;
+			/** Redirect the signed-in subscriber here, or send them the link. */
+			paymentUrl: string;
+			/** ISO 8601: when the link stops working, 7 days from now. */
+			expiresAt: string;
+			/** Per-cycle amount once the upgrade is paid, integer minor units. */
+			unitAmountMinor: number;
+			currency: string;
+	  }
+	| {
+			/** The saved card was charged, for accounts that may do so. */
 			direction: 'upgrade';
 			applied: true;
 			status: SubscriptionStatus;

@@ -142,7 +142,7 @@ await agentaos.subscriptions.cancel(sub.id);      // stops the next renewal; acc
 
 **Credit a subscriber.** `agenta_subscriptions_credit` `{"id":"<subscriptionId>","amount":5,"reason":"Two days of downtime"}` puts credit on their account; it comes off their next invoice and no money moves out, so it is not a refund. Never more than the next invoice. `agenta_subscriptions_credits` `{"id":"<subscriptionId>"}` lists what was given and what is still unspent — the balance is the buyer's, shared across every subscription they have with this merchant.
 
-**Upgrade or downgrade.** Create the other plan as its own product (same currency, same interval), then move the subscription to it. Quote first, then apply; the tool echoes the quote's `prorationDate` back so the charge equals the quote.
+**Upgrade or downgrade.** Create the other plan as its own product (same currency, same interval), then move the subscription to it. Quote first, then apply; the tool echoes the quote's `prorationDate` back.
 
 - Quote only: `agenta_subscriptions_change_plan` `{"id":"<subscriptionId>","to":"<linkId>","dryRun":true}`.
 - Apply: the same call without `dryRun`.
@@ -152,12 +152,13 @@ const quote = await agentaos.subscriptions.previewPlanChange(subscriptionId, PRO
 const result = await agentaos.subscriptions.changePlan(subscriptionId, { targetLinkId: PRO_PLUS_LINK_ID, prorationDate: quote.prorationDate });
 ```
 
-- `direction: "upgrade"` charges the prorated difference (`dueTodayMinor`) on the saved card now and the new price applies immediately.
+- `direction: "upgrade"` with `applied: false`: nothing is charged yet. The answer has a `paymentUrl` where the subscriber pays the prorated difference; the plan changes when they pay, and `subscription.updated` fires. In code, redirect the signed-in subscriber to it (`returnUrl` brings them back). The link works for 7 days.
+- `direction: "upgrade"` with `applied: true`: AgentaOS allowed this account to charge the saved card, so the prorated difference (`dueTodayMinor`) was charged now. The quote's `requiresBuyerConfirmation` tells the two apart before applying.
 - `direction: "downgrade"` charges nothing today; the buyer keeps the current plan until `effectiveAt`, the current period end, and the subscription shows the scheduled change as `pendingPlanChange` until then.
 - To cancel a scheduled downgrade, change the plan to the current plan again: `direction: "revert"`, nothing charged. Picking the plan that is already pending is refused as "already scheduled".
 - The subscription must be `active` or `trialing`; changing currency or billing interval is refused.
 
-**Tell the user** (after the quote, before applying): what is due today and the next renewal amount and date, in the tool's own words. Apply only once they agree.
+**Tell the user** (after the quote, before applying): what is due today and the next renewal amount and date, in the tool's own words. Apply only once they agree. When the answer has a link, give it to them to send to the subscriber.
 
 Rules for Pattern B:
 

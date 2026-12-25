@@ -105,9 +105,11 @@ export class SubscriptionsResource extends BaseResource {
 	}
 
 	/**
-	 * Apply a plan change quoted by `previewPlanChange`. An upgrade charges the
-	 * prorated difference on the saved card now; a downgrade switches at the
-	 * current period end and charges nothing today. Idempotent on
+	 * Apply a plan change quoted by `previewPlanChange`. An upgrade answers with
+	 * `applied: false` and a `paymentUrl`: send the subscriber there, and the plan
+	 * changes when they pay. Accounts that may charge the saved card get
+	 * `applied: true` and the prorated difference is charged now. A downgrade
+	 * switches at the current period end and charges nothing today. Idempotent on
 	 * (subscription, target plan, prorationDate).
 	 */
 	async changePlan(

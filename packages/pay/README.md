@@ -132,13 +132,17 @@ await agentaos.subscriptions.cancel('sub-id');
 // Move to another plan: quote first, then apply the same quote
 const quote = await agentaos.subscriptions.previewPlanChange('sub-id', 'target-product-id');
 console.log(quote.direction, quote.dueTodayMinor);
-await agentaos.subscriptions.changePlan('sub-id', {
+const change = await agentaos.subscriptions.changePlan('sub-id', {
   targetLinkId: 'target-product-id',
   prorationDate: quote.prorationDate,
+  returnUrl: 'https://yourapp.com/account',
 });
+if (!change.applied) {
+  // An upgrade: redirect the subscriber to change.paymentUrl. The plan changes when they pay.
+}
 ```
 
-An upgrade charges the prorated difference now. A downgrade starts at the end of the current period and charges nothing today. The target plan must have the same currency and billing period: the same `billingInterval` and `billingIntervalCount`.
+An upgrade answers with `applied: false` and a `paymentUrl`, a page on AgentaOS where the subscriber pays the prorated difference with Apple Pay, Google Pay, Link or a card. Nothing is charged before that, and the `subscription.updated` webhook tells you when the plan has changed. The link works for 7 days. If AgentaOS allowed your account to charge the saved card for upgrades, the difference is charged now and the answer has `applied: true`; `quote.requiresBuyerConfirmation` tells you which one applies. A downgrade starts at the end of the current period and charges nothing today. The target plan must have the same currency and billing period: the same `billingInterval` and `billingIntervalCount`.
 
 Amounts that end in `Minor` are integers in minor units: `1999` is 19.99.
 
@@ -147,7 +151,7 @@ Amounts that end in `Minor` are integers in minor units: `1999` is 19.99.
 | `subscriptions.list({ limit, offset, discountCode })` | List subscriptions; `discountCode` shows only the subscribers one code brought in |
 | `subscriptions.cancel(id, { atPeriodEnd })` | Cancel at period end (default) or now. No refund |
 | `subscriptions.previewPlanChange(id, targetLinkId)` | Quote a plan change without applying it |
-| `subscriptions.changePlan(id, { targetLinkId, prorationDate })` | Apply a quoted plan change |
+| `subscriptions.changePlan(id, { targetLinkId, prorationDate, returnUrl })` | Apply a quoted plan change; an upgrade returns the page where the subscriber pays |
 | `subscriptions.invoices(id)` | The subscription's invoices, newest first |
 | `subscriptions.credit(id, { amountMinor, reason, idempotencyKey })` | Give credit that comes off the next invoice |
 | `subscriptions.credits(id)` | Credits given, and the customer's unspent balance |

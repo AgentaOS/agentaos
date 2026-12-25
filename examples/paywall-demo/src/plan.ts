@@ -28,16 +28,17 @@ export async function preview(_req: Request, res: Response): Promise<void> {
 	res.send(quotePage(res.locals.user, quote));
 }
 
-// POST /plan/change: apply the quote the user confirmed.
+// POST /plan/change: apply the quote the user confirmed. An upgrade is paid on AgentaOS's page.
 export async function change(req: Request, res: Response): Promise<void> {
 	if (!config.proPlusLinkId) {
 		res.status(404).send('Set PRO_PLUS_LINK_ID');
 		return;
 	}
-	await agentaos.subscriptions.changePlan(subscriptionOf(res), {
+	const change = await agentaos.subscriptions.changePlan(subscriptionOf(res), {
 		targetLinkId: config.proPlusLinkId,
-		// The quote's prorationDate makes the charge equal the amount the user saw.
+		// The quote's prorationDate makes a charge on the saved card equal the amount the user saw.
 		prorationDate: Number(req.body.prorationDate),
+		returnUrl: `${config.appUrl}/`,
 	});
-	res.redirect(303, '/');
+	res.redirect(303, change.applied ? '/' : change.paymentUrl);
 }

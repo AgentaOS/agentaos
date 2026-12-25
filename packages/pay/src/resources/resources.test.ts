@@ -315,6 +315,28 @@ describe('subscriptions', () => {
 		expect(res).toMatchObject({ direction: 'upgrade', applied: true, unitAmountMinor: 4900 });
 	});
 
+	it('changePlan → an upgrade the subscriber pays comes back with the page to send them to', async () => {
+		const calls = stubRoutes({
+			direction: 'upgrade',
+			applied: false,
+			payment_url: 'https://app.agentaos.ai/manage/upgrade#u1.a.b',
+			expires_at: '2026-09-10T10:00:00.000Z',
+			unit_amount_minor: 4900,
+			currency: 'eur',
+		});
+		const res = await client().subscriptions.changePlan('sub_1', {
+			targetLinkId: 'link_2',
+			prorationDate: 1788434542,
+			returnUrl: 'https://shop.example.com/account',
+		});
+		expect(JSON.parse(calls[0]?.body ?? '{}')).toMatchObject({
+			returnUrl: 'https://shop.example.com/account',
+		});
+		if (res.applied) throw new Error('nothing was applied yet');
+		expect(res.paymentUrl).toBe('https://app.agentaos.ai/manage/upgrade#u1.a.b');
+		expect(res.expiresAt).toBe('2026-09-10T10:00:00.000Z');
+	});
+
 	it('invoices → GET /api/v1/gateway/subscriptions/:id/invoices', async () => {
 		const calls = stubRoutes([
 			{ id: 'inv_1', invoice_number: 'INV-2026-0001', issued_at: '2026-08-18T00:00:00Z' },

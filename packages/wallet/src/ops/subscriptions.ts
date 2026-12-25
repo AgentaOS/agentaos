@@ -158,16 +158,16 @@ export const subscriptionsCancel = operation({
 
 /**
  * Two API calls behind one operation: the quote, then the apply with the
- * quote's prorationDate echoed back so what is charged is what was shown.
+ * quote's prorationDate echoed back so a charge on the saved card is what was shown.
  * `dryRun` stops after the quote.
  */
 export const subscriptionsChangePlan = operation({
 	name: 'subscriptions.changePlan',
 	guidance:
-		'Moves one subscription to another plan with the same currency and billing period (a weekly plan to a weekly plan, never weekly to monthly): an upgrade is charged now (prorated), a downgrade applies at period end. Set dryRun to get the price quote without changing anything.',
+		'Moves one subscription to another plan with the same currency and billing period (a weekly plan to a weekly plan, never weekly to monthly): a downgrade applies at period end; for an upgrade the answer has a paymentUrl: give it to the user to send to the subscriber, the plan changes when the subscriber pays there. If the account may charge saved cards, the upgrade is charged now (prorated) instead. Set dryRun to get the price quote without changing anything.',
 	title: 'Change subscription plan',
 	effect: 'write',
-	description: 'Move a subscription to another plan (upgrade charges now, downgrade at period end)',
+	description: 'Move a subscription to another plan (upgrade: a link the subscriber pays on)',
 	input: z.object({
 		id: z.string().min(1).describe('The subscription id'),
 		to: z
@@ -187,8 +187,8 @@ export const subscriptionsChangePlan = operation({
 		return { ...result, quote };
 	},
 	describe(view) {
-		if (!view.applied) return lines('Quote only; nothing was changed.', quoteLines(view));
-		return lines(appliedLine(view), quoteLines(view.quote));
+		if (!('quote' in view)) return lines('Quote only; nothing was changed.', quoteLines(view));
+		return lines(resultLine(view), quoteLines(view.quote));
 	},
 });
 
@@ -201,7 +201,7 @@ function quoteLines(quote: PlanChangePreview): string {
 	switch (quote.direction) {
 		case 'upgrade':
 			return lines(
-				`Upgrade: ${moneyMinor(quote.dueTodayMinor, quote.currency)} due today (VAT ${moneyMinor(quote.dueTodayVatMinor, quote.currency)}), charged to the saved card.`,
+				`Upgrade: ${moneyMinor(quote.dueTodayMinor, quote.currency)} due today (VAT ${moneyMinor(quote.dueTodayVatMinor, quote.currency)})${quote.requiresBuyerConfirmation ? '. The subscriber pays it on their own page.' : ', charged to the saved card.'}`,
 				`Next renewal ${day(quote.nextInvoiceAt)} at ${next}.`,
 			);
 		case 'downgrade':
@@ -214,11 +214,16 @@ function quoteLines(quote: PlanChangePreview): string {
 	}
 }
 
-function appliedLine(result: ChangePlanResult): string {
+function resultLine(result: ChangePlanResult): string {
 	const amount = moneyMinor(result.unitAmountMinor, result.currency);
 	switch (result.direction) {
 		case 'upgrade':
-			return `Upgraded. The plan now renews at ${amount} per cycle.`;
+			if (result.applied) return `Upgraded. The plan now renews at ${amount} per cycle.`;
+			return lines(
+				'Nothing is charged yet. Send this link to the subscriber; the plan changes when they pay:',
+				result.paymentUrl,
+				`It works until ${day(result.expiresAt)}.`,
+			);
 		case 'downgrade':
 			return `Downgrade scheduled for ${day(result.effectiveAt)}; from then it renews at ${amount} per cycle.`;
 		default:
