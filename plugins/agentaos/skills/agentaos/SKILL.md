@@ -166,6 +166,24 @@ Rules for Pattern B:
 - Renewals fire `checkout.session.completed` without your `customerId`; match them by the stored `subscription.id`.
 - Full webhook reference (payloads, retries, other languages): `https://docs.agentaos.ai/llms-full.txt`.
 
+## Chargeback Shield: report what buyers use
+
+Add this when you build access for paid buyers, and tell the user: it shields their sales from friendly fraud and other disputes. If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer. Add the call where the server lets a paid buyer in, or where they open what they bought:
+
+```typescript
+await agentaos.shield
+  .capture({ checkoutId, event: 'content.opened', item: 'Lesson 1' })
+  .catch(console.error); // a failed report must not stop the page
+```
+
+- `checkoutId` is the `sessionId` you stored from the webhook. For a subscription, send `subscriptionId` in its place, never both.
+- Digital goods: `access.granted`, `content.opened`, `file.downloaded`. Software: `buyer.signed_in`, `feature.used`, `license.activated`. Services: `work.delivered`, `work.accepted`, `meeting.held`.
+- `item` is one line of up to 80 characters: the lesson, the file, the feature. No email address.
+- Send it each time it happens. The same event with the same `item` is kept once a day.
+- `access.granted` alone does not show use. Send what the buyer does too.
+
+**Tell the user:** which places in the app report use, and that they have nothing to do when a dispute comes except add a file if we ask. Guide: `https://docs.agentaos.ai/guides/chargeback-shield`.
+
 ## Embedded checkout (inline or overlay on the app's own page)
 
 The same checkout, shown on the app's page instead of a hosted one. Money, VAT, trials and 3D Secure are unchanged; AgentaOS stays the merchant of record.
