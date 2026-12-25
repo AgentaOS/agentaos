@@ -245,7 +245,7 @@ const account = await forClient.bankAccounts.create({
 
 Every account added this way is emailed to you and to the seller's owner. `bankAccounts.list()` and `deactivate(id)` complete the set. Adding and retiring need a live key and the switch; the requirements and the list do not.
 
-## Chargeback Shield
+## Dispute Shield
 
 Shield your sales from friendly fraud and other disputes: report what a buyer does with their purchase. If they dispute the payment, AgentaOS sends this record to their bank with the answer:
 

@@ -57,7 +57,7 @@ async function readJsonRpcResult(response: Response): Promise<{ tools: { name: s
 }
 
 describe('remote MCP endpoint', () => {
-	it('tells the assistant to set up Chargeback Shield where the app gives access', async () => {
+	it('tells the assistant to set up Dispute Shield where the app gives access', async () => {
 		const request = new Request('http://mcp.test/mcp', {
 			method: 'POST',
 			headers: {
