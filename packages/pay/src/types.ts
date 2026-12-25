@@ -1261,3 +1261,34 @@ export interface CreateBankAccountParams {
 	/** The fields the requirements asked for, for example `{ IBAN: 'DE89…' }`. Never stored. */
 	details: Record<string, unknown>;
 }
+
+/**
+ * What a buyer did with a purchase, by the kind of product: digital goods, software, services.
+ * `access.granted` alone does not show use: you gave access, and the buyer did nothing yet.
+ */
+export type ShieldEvent =
+	| 'access.granted'
+	| 'content.opened'
+	| 'file.downloaded'
+	| 'buyer.signed_in'
+	| 'feature.used'
+	| 'license.activated'
+	| 'work.delivered'
+	| 'work.accepted'
+	| 'meeting.held';
+
+/** The checkout the buyer paid (`sessionId` of its `checkout.session.completed` event), or the
+ *  subscription (`id` of its `subscription.created` event). */
+type UsedPurchase =
+	| { checkoutId: string; subscriptionId?: never }
+	| { subscriptionId: string; checkoutId?: never };
+
+export type CaptureShieldParams = UsedPurchase & {
+	event: ShieldEvent;
+	/** What it was about, such as "Lesson 1": one line of up to 80 characters, without an "@". */
+	item?: string;
+};
+
+export interface ShieldRecorded {
+	recorded: true;
+}

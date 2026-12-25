@@ -57,6 +57,33 @@ async function readJsonRpcResult(response: Response): Promise<{ tools: { name: s
 }
 
 describe('remote MCP endpoint', () => {
+	it('tells the assistant to set up Dispute Shield where the app gives access', async () => {
+		const request = new Request('http://mcp.test/mcp', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/json, text/event-stream',
+			},
+			body: JSON.stringify({
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'initialize',
+				params: {
+					protocolVersion: '2025-03-26',
+					capabilities: {},
+					clientInfo: { name: 'test', version: '1' },
+				},
+			}),
+		});
+		const response = await handleMcp(request, env, {
+			apiKey: 'sk_test_dummy',
+			keyPrefix: 'sk_test_dumm',
+			mode: 'test',
+		});
+		const { result } = JSON.parse(await response.text());
+		expect(result.instructions).toContain('agentaos.shield.capture');
+	});
+
 	it('turns the server-initiated SSE stream down instead of holding one open', async () => {
 		// The stream this GET asks for is the one that put the Worker in a reconnect loop.
 		const request = new Request('http://mcp.test/mcp', {

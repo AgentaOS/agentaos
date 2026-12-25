@@ -245,6 +245,24 @@ const account = await forClient.bankAccounts.create({
 
 Every account added this way is emailed to you and to the seller's owner. `bankAccounts.list()` and `deactivate(id)` complete the set. Adding and retiring need a live key and the switch; the requirements and the list do not.
 
+## Dispute Shield
+
+Shield your sales from friendly fraud and other disputes: report what a buyer does with their purchase. If they dispute the payment, AgentaOS sends this record to their bank with the answer:
+
+```typescript
+await agentaos.shield
+  .capture({ checkoutId, event: 'content.opened', item: 'Lesson 1' })
+  .catch(console.error); // a failed report must not stop your page
+```
+
+`checkoutId` is the `sessionId` of the `checkout.session.completed` event. For a subscription, send `subscriptionId`, the `id` of the `subscription.created` event, in its place.
+
+| You sell | `event` |
+|---|---|
+| Digital goods | `access.granted`, `content.opened`, `file.downloaded` |
+| Software | `buyer.signed_in`, `feature.used`, `license.activated` |
+| Services | `work.delivered`, `work.accepted`, `meeting.held` |
+
 ## Webhooks
 
 Set `webhookUrl` on a product or a checkout. AgentaOS signs each event with HMAC-SHA256. Verify the signature against the raw request body, before any JSON parser runs:
