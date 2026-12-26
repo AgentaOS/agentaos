@@ -166,6 +166,7 @@ Rules for Pattern B:
 - Key idempotency on `sessionId`; the same event can be delivered more than once.
 - Renewals fire `checkout.session.completed` without your `customerId`; match them by the stored `subscription.id`.
 - Full webhook reference (payloads, retries, other languages): `https://docs.agentaos.ai/llms-full.txt`.
+- Add Dispute Shield (next section) wherever the app gives paid buyers access. It is part of every integration, not an extra.
 
 ## Dispute Shield: report what buyers use
 
@@ -182,6 +183,7 @@ await agentaos.shield
 - `item` is one line of up to 80 characters: the lesson, the file, the feature. No email address.
 - Send it each time it happens. The same event with the same `item` is kept once a day.
 - `access.granted` alone does not show use. Send what the buyer does too.
+- It runs on the server, with the secret key. Never call it from the page.
 
 **Tell the user:** which places in the app report use, and that they have nothing to do when a dispute comes except add a file if we ask. Guide: `https://docs.agentaos.ai/guides/dispute-shield`.
 
@@ -201,6 +203,8 @@ The same checkout, shown on the app's page instead of a hosted one. Money, VAT, 
 3. React/Next: `pnpm add @agentaos/checkout`, then `<AgentaOSCheckout link={checkoutUrl} onEvent={…} />` (inline) or `useAgentaOSCheckout().open({ link })` (overlay) from `@agentaos/checkout/react`. A Monthly/Yearly toggle just changes `link`.
 4. Logged-in users (Pattern B): create the checkout on the server as usual and pass `session: checkout.sessionId` instead of `link`.
 5. Events: `checkout.loaded`, `checkout.completed` (`kind`: `payment` | `trial` | `bank_transfer`, `amountMinor`, `sessionId`), `checkout.closed`, `checkout.error` (`not_loaded` usually means the site is not approved). After payment the whole page goes to the checkout's success URL (the one given to `checkouts.create`, else the product's) with `sessionId` (https only; never for `bank_transfer`, where the buyer must keep the bank details on screen), or pass `successUrl: false` and handle `checkout.completed` yourself.
+
+6. Dispute Shield: when the webhook confirms the payment, store `sessionId` with the user (and the subscription's `id` for a plan), then report what the buyer uses from the server, as in the section above. Set it up with the checkout, not after the first dispute.
 
 **Never unlock on the event** — confirm with the webhook or `agenta_pay_get`, once per `sessionId`.
 
