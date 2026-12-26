@@ -1131,15 +1131,16 @@ export interface AccountUpdatedData {
 }
 
 /** `checkout.session.bank_transfer_pending`: the buyer chose bank transfer and has the details.
- *  Sent once per checkout; `checkout.session.completed` follows when the money arrives. */
+ *  Sent once per checkout; `checkout.session.completed` follows when the money arrives. Field
+ *  names are camelCase, as `webhooks.verify()` returns every event (the wire JSON is snake_case). */
 export interface CheckoutBankTransferPendingData {
-	session_id: string;
-	link_id: string | null;
+	sessionId: string;
+	linkId: string | null;
 	/** Total to pay, VAT included, in the same form as `checkout.session.completed`. */
 	amount: string;
 	currency: string;
 	rail: 'sepa';
-	buyer_email: string | null;
+	buyerEmail: string | null;
 	livemode: boolean;
 	metadata: Record<string, unknown>;
 }

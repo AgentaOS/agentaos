@@ -53,6 +53,33 @@ describe('webhooks.verify — valid signatures', () => {
 		});
 	});
 
+	it('returns a bank transfer pending event with its fields camelized', () => {
+		const payload = JSON.stringify({
+			type: 'checkout.session.bank_transfer_pending',
+			data: {
+				session_id: 's_1',
+				link_id: 'l_1',
+				amount: '49.00',
+				currency: 'EUR',
+				rail: 'sepa',
+				buyer_email: 'buyer@example.com',
+				livemode: true,
+				metadata: {},
+			},
+		});
+		const event = new WebhooksResource().verify(payload, sign(payload, SECRET, nowSec()), SECRET);
+		if (event.type !== 'checkout.session.bank_transfer_pending') {
+			throw new Error(`unexpected type ${event.type}`);
+		}
+		// Read through the type: a field the type names wrongly fails the type check.
+		const { sessionId, linkId, buyerEmail } = event.data;
+		expect({ sessionId, linkId, buyerEmail }).toEqual({
+			sessionId: 's_1',
+			linkId: 'l_1',
+			buyerEmail: 'buyer@example.com',
+		});
+	});
+
 	it('accepts a Buffer payload', () => {
 		const ts = nowSec();
 		const signature = sign(VALID_PAYLOAD, SECRET, ts);
