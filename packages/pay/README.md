@@ -87,7 +87,7 @@ const quarterly = await agentaos.paymentLinks.create({
 
 A plan bills at least once a year: up to 52 weeks, 12 months or 1 year. Once a plan has subscribers its billing period is fixed (`billingPeriodLocked` on `retrieve()`); make a new product for another period.
 
-Leave out `trialAmount` for a free trial. `amount` is always the recurring price, charged when the trial ends. Other options are `description`, `imageUrl`, `successUrl`, `cancelUrl`, `webhookUrl`, `taxRateId`, `metadata`, `expiresAt` and `checkoutFields`.
+Leave out `trialAmount` for a free trial. `amount` is always the recurring price, charged when the trial ends, once the buyer's bank or the buyer has confirmed it. Other options are `description`, `imageUrl`, `successUrl`, `cancelUrl`, `webhookUrl`, `taxRateId`, `metadata`, `expiresAt` and `checkoutFields`.
 
 | Method | What it does |
 |---|---|
