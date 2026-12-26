@@ -1,5 +1,12 @@
 # @agentaos/chains
 
+## 3.5.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @agentaos/core@3.5.0
+
 ## 3.4.3
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @agentaos/checkout
 
+## 0.2.0
+
+### Minor Changes
+
+- [#84](https://github.com/AgentaOS/agentaos/pull/84) [`569b66e`](https://github.com/AgentaOS/agentaos/commit/569b66ed13ad55b9afac563317cc33c7b77f1823) Thanks [@PancheI](https://github.com/PancheI)! - Billing periods: a subscription plan can bill every N weeks, N months or 1 year.
+
+  - `@agentaos/pay`: `billingInterval` takes `'week'`; new `billingIntervalCount` on payment link create, and on payment links and subscriptions as returned ("every 3 months" is `'month'` and `3`). `billingPeriodLocked` on `paymentLinks.retrieve()` says the plan has subscribers and its period cannot change. New exported type `BillingInterval`.
+  - `@agentaos/checkout`: `checkout.loaded` carries `product.billingIntervalCount`, and `product.billingInterval` can be `'week'`.
+  - `agentaos` (CLI and MCP): `agenta products create --interval week|month|year --interval-count <n>`. Prices of plans that bill every several units read "€49.00 every 3 months", where they read "/month" before.
+
+- [#109](https://github.com/AgentaOS/agentaos/pull/109) [`7ff907f`](https://github.com/AgentaOS/agentaos/commit/7ff907fef9d8de5ec9a2af17442712c3adc6e184) Thanks [@PancheI](https://github.com/PancheI)! - Open an upgrade in your own page: `checkout.open({ link })` also takes the `paymentUrl` that `subscriptions.changePlan` answers with. The new event `upgrade.completed` says that the subscriber has paid and the new plan is on.
+
 ## 0.1.1
 
 ### Patch Changes
