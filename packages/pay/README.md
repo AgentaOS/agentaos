@@ -138,7 +138,8 @@ const change = await agentaos.subscriptions.changePlan('sub-id', {
   returnUrl: 'https://yourapp.com/account',
 });
 if (!change.applied) {
-  // An upgrade: redirect the subscriber to change.paymentUrl. The plan changes when they pay.
+  // An upgrade: redirect the subscriber to change.paymentUrl, or open it in your own page with
+  // @agentaos/checkout. The plan changes when they pay.
 }
 ```
 
@@ -151,7 +152,7 @@ Amounts that end in `Minor` are integers in minor units: `1999` is 19.99.
 | `subscriptions.list({ limit, offset, discountCode })` | List subscriptions; `discountCode` shows only the subscribers one code brought in |
 | `subscriptions.cancel(id, { atPeriodEnd })` | Cancel at period end (default) or now. No refund |
 | `subscriptions.previewPlanChange(id, targetLinkId)` | Quote a plan change without applying it |
-| `subscriptions.changePlan(id, { targetLinkId, prorationDate, returnUrl })` | Apply a quoted plan change; an upgrade returns the page where the subscriber pays |
+| `subscriptions.changePlan(id, { targetLinkId, prorationDate, returnUrl })` | Change the plan; an upgrade returns the page where the subscriber pays. `prorationDate` is optional: it makes a charge on the saved card match the quote |
 | `subscriptions.invoices(id)` | The subscription's invoices, newest first |
 | `subscriptions.credit(id, { amountMinor, reason, idempotencyKey })` | Give credit that comes off the next invoice |
 | `subscriptions.credits(id)` | Credits given, and the customer's unspent balance |

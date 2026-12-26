@@ -105,9 +105,9 @@ export class SubscriptionsResource extends BaseResource {
 	}
 
 	/**
-	 * Apply a plan change quoted by `previewPlanChange`. An upgrade answers with
-	 * `applied: false` and a `paymentUrl`: send the subscriber there, and the plan
-	 * changes when they pay. Accounts that may charge the saved card get
+	 * Move a subscription to another plan. An upgrade answers with `applied: false`
+	 * and a `paymentUrl`: send the subscriber there, or open it in your own page with
+	 * `@agentaos/checkout`, and the plan changes when they pay. Accounts that may charge the saved card get
 	 * `applied: true` and the prorated difference is charged now. A downgrade
 	 * switches at the current period end and charges nothing today. Idempotent on
 	 * (subscription, target plan, prorationDate).

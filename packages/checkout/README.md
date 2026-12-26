@@ -52,15 +52,27 @@ const { open } = useAgentaOSCheckout();
 <button onClick={() => open({ link: STARTER_LINK })}>Buy</button>
 ```
 
+## Upgrades
+
+The same call opens the page where a subscriber pays for a dearer plan. Your server makes the link, your page opens it:
+
+```ts
+// Server, with @agentaos/pay
+const change = await agentaos.subscriptions.changePlan(subscriptionId, { targetLinkId, returnUrl });
+
+// Browser
+if (!change.applied) AgentaOS.checkout.open({ link: change.paymentUrl });
+```
+
 ## Options
 
 | Option | |
 |---|---|
-| `link` | The product's buyer link. |
+| `link` | The product's buyer link, or the `paymentUrl` that `subscriptions.changePlan` answers with for an upgrade. |
 | `session` | Instead of `link`: the `sessionId` of a checkout your server created with `checkouts.create` (logged-in users, with your own `metadata`). |
 | `target` | Selector or element for inline. Leave out for the overlay. |
 | `email`, `country` | Prefill (ISO country code). Sent to the checkout directly, never in a URL. |
-| `successUrl` | Where the whole page goes after payment, with `sessionId` added (https only). Defaults to the checkout's success URL (the one given to `checkouts.create`, else the product's). `false` keeps the page where it is. |
+| `successUrl` | Where the whole page goes after payment, with `sessionId` added (https only). Defaults to the checkout's success URL (the one given to `checkouts.create`, else the product's). For an upgrade: the plan change's `returnUrl`, with nothing added. `false` keeps the page where it is. |
 | `onEvent` | Receives the events below. |
 
 `open()` returns `{ update({ link | session }), close() }`. Prefill and `successUrl` are read when the checkout opens; `update()` switches only the product or checkout.
@@ -71,12 +83,13 @@ const { open } = useAgentaOSCheckout();
 |---|---|
 | `checkout.loaded` | `{ product: { name, type, billingInterval, billingIntervalCount, trialDays }, currency, testMode }` |
 | `checkout.completed` | `{ sessionId, kind: 'payment' \| 'trial' \| 'bank_transfer', email, amountMinor, currency, successUrl }` |
+| `upgrade.completed` | `{ subscriptionId, successUrl }`: an upgrade is paid and the new plan is on |
 | `checkout.closed` | `{}` — the overlay closed: by the buyer, by `close()`, or because the React component that opened it unmounted |
 | `checkout.error` | `{ code: 'not_loaded' \| 'not_found' \| 'unavailable', message }` |
 
 `amountMinor` is what was charged today in minor units (0 for a free trial), or what the buyer was asked to send for a bank transfer. A bank transfer never moves the page: the buyer needs the bank details on screen.
 
-**An event is never proof of payment.** Unlock access from the webhook or `checkouts.retrieve(sessionId)`, and handle `checkout.completed` once per `sessionId` — a reload of a finished checkout sends it again.
+**An event is never proof of payment.** Unlock access from the webhook or `checkouts.retrieve(sessionId)`, and handle `checkout.completed` once per `sessionId` — a reload of a finished checkout sends it again. For an upgrade, unlock the new plan from the `subscription.updated` webhook.
 
 `not_loaded` after 10 seconds usually means the page's site is not on the business's approved sites.
 

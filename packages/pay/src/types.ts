@@ -444,8 +444,7 @@ export type PlanChangeDirection = 'upgrade' | 'downgrade' | 'revert';
 
 /**
  * Quote for moving a subscription to another plan (GET …/plan-change/preview).
- * Read-only: nothing is charged or scheduled until `changePlan` is called with
- * the `prorationDate` echoed from here.
+ * Read-only: nothing is charged or scheduled until `changePlan` is called.
  */
 export interface PlanChangePreview {
 	direction: PlanChangeDirection;
@@ -471,8 +470,11 @@ export interface PlanChangePreview {
 export interface ChangePlanParams {
 	/** The target product's `paymentLinks.id` (same currency and billing interval as the current plan). */
 	targetLinkId: string;
-	/** From `previewPlanChange().prorationDate`. */
-	prorationDate: number;
+	/**
+	 * From `previewPlanChange().prorationDate`, so a charge on the saved card matches that quote.
+	 * Leave it out to price the change at the moment of the call.
+	 */
+	prorationDate?: number;
 	/** Your page (https). After paying for an upgrade the subscriber gets a button back to it. */
 	returnUrl?: string;
 }
@@ -482,7 +484,7 @@ export type ChangePlanResult =
 			/** Nothing is charged and the plan stays until the subscriber pays on `paymentUrl`. */
 			direction: 'upgrade';
 			applied: false;
-			/** Redirect the signed-in subscriber here, or send them the link. */
+			/** Redirect the signed-in subscriber here, open it in your page as the checkout's `link`, or send it. */
 			paymentUrl: string;
 			/** ISO 8601: when the link stops working, 7 days from now. */
 			expiresAt: string;
