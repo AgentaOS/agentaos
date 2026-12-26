@@ -82,6 +82,10 @@ describe('remote MCP endpoint', () => {
 		});
 		const { result } = JSON.parse(await response.text());
 		expect(result.instructions).toContain('agentaos.shield.capture');
+		// Each of the nine events comes with the moment to send it, so the assistant can place the call.
+		expect(result.instructions).toContain('feature.used (the buyer uses a paid feature');
+		expect(result.instructions).toContain('work.accepted (the buyer approves the work)');
+		expect(result.instructions).toContain('access.granted alone does not show use');
 	});
 
 	it('turns the server-initiated SSE stream down instead of holding one open', async () => {

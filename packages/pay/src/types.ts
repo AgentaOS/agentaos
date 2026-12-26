@@ -1285,8 +1285,18 @@ export interface CreateBankAccountParams {
 }
 
 /**
- * What a buyer did with a purchase, by the kind of product: digital goods, software, services.
- * `access.granted` alone does not show use: you gave access, and the buyer did nothing yet.
+ * What a buyer did with a purchase. Send the ones that fit what you sell, each at the moment it
+ * happens, from the server route that serves it:
+ *
+ * - `access.granted`: you unlocked the purchase for the buyer. Alone it does not show use.
+ * - `content.opened`: the buyer opened a lesson, a page or a video.
+ * - `file.downloaded`: the buyer downloaded a file.
+ * - `buyer.signed_in`: the buyer signed in to the paid app.
+ * - `feature.used`: the buyer used a paid feature, or called the paid API.
+ * - `license.activated`: the buyer activated a license key.
+ * - `work.delivered`: you handed work over to the buyer.
+ * - `work.accepted`: the buyer approved the work.
+ * - `meeting.held`: a call or a session with the buyer took place.
  */
 export type ShieldEvent =
 	| 'access.granted'
@@ -1309,6 +1319,9 @@ export type CaptureShieldParams = UsedPurchase & {
 	event: ShieldEvent;
 	/** What it was about, such as "Lesson 1": one line of up to 80 characters, without an "@". */
 	item?: string;
+	/** The buyer's own public IP address at that moment, when your server knows it. An address of
+	 *  your own server is refused, so leave it out when you are not sure. */
+	ip?: string;
 };
 
 export interface ShieldRecorded {

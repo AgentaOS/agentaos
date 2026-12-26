@@ -179,7 +179,26 @@ await agentaos.shield
 ```
 
 - `checkoutId` is the `sessionId` you stored from the webhook. For a subscription, send `subscriptionId` in its place, never both.
-- Digital goods: `access.granted`, `content.opened`, `file.downloaded`. Software: `buyer.signed_in`, `feature.used`, `license.activated`. Services: `work.delivered`, `work.accepted`, `meeting.held`.
+- The app has a page after payment, or uses the embedded checkout? Then also put `data-shield` on the script tag of the pages only buyers see. It records what they open and download by itself, with no server code:
+  ```html
+  <script src="https://app.agentaos.ai/v1/agentaos.js" data-shield></script>
+  ```
+  Never on public pages: a visit there is not use. Keep the server calls for sign-ins and paid features. Tell the user to name it in their cookie notice: the script keeps one token in the buyer's browser.
+- There are nine events. Use the ones that fit what the app sells, and put each call in the server route that serves it, after the access check:
+
+  | `event` | Send it when | `item` |
+  |---|---|---|
+  | `access.granted` | you unlock the purchase for the buyer | leave out |
+  | `content.opened` | the buyer opens a lesson, a page or a video | its title |
+  | `file.downloaded` | the buyer downloads a file | the file's name |
+  | `buyer.signed_in` | the buyer signs in to the paid app | leave out |
+  | `feature.used` | the buyer uses a paid feature, or calls the paid API | the feature |
+  | `license.activated` | the buyer activates a license key | the product |
+  | `work.delivered` | you hand work over to the buyer | what you delivered |
+  | `work.accepted` | the buyer approves the work | what they approved |
+  | `meeting.held` | a call or a session with the buyer took place | the meeting |
+
+- The least to send. A course or downloads: `access.granted` when you unlock, then `content.opened` or `file.downloaded` each time. Software: `buyer.signed_in` at sign-in and `feature.used` on each paid feature. A license: `license.activated`. A service: `work.delivered`, then `work.accepted`, and `meeting.held` for calls.
 - `item` is one line of up to 80 characters: the lesson, the file, the feature. No email address.
 - Send it each time it happens. The same event with the same `item` is kept once a day.
 - `access.granted` alone does not show use. Send what the buyer does too.
