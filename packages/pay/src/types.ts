@@ -435,7 +435,7 @@ export interface CancelSubscriptionResult {
 }
 
 /**
- * `upgrade` = the new plan costs more per cycle (charged now); `downgrade` =
+ * `upgrade` = the new plan costs more per cycle (paid now); `downgrade` =
  * the same or less (scheduled for the period end); `revert` = the target is
  * the current plan while a downgrade is pending — cancels that downgrade,
  * nothing charged, nothing scheduled.
@@ -444,13 +444,12 @@ export type PlanChangeDirection = 'upgrade' | 'downgrade' | 'revert';
 
 /**
  * Quote for moving a subscription to another plan (GET …/plan-change/preview).
- * Read-only: nothing is charged or scheduled until `changePlan` is called with
- * the `prorationDate` echoed from here.
+ * Read-only: nothing is charged or scheduled until `changePlan` is called.
  */
 export interface PlanChangePreview {
 	direction: PlanChangeDirection;
 	currency: string;
-	/** Charged now, integer minor units. Always 0 for a downgrade. */
+	/** Due now, integer minor units. Always 0 for a downgrade, and 0 during a free trial. */
 	dueTodayMinor: number;
 	dueTodayVatMinor: number;
 	/** ISO 8601. Upgrade: now. Downgrade: the current period end. */
@@ -459,19 +458,42 @@ export interface PlanChangePreview {
 	nextInvoiceMinor: number;
 	nextInvoiceVatMinor: number;
 	nextInvoiceAt: string;
-	/** Unix seconds. Pass back to `changePlan` so the charge matches this quote. */
+	/** Unix seconds. Pass back to `changePlan` so a charge on the saved card matches this quote. */
 	prorationDate: number;
+	/**
+	 * `true`: `changePlan` answers with a `paymentUrl` where the subscriber pays this upgrade.
+	 * `false`: it applies at once (a downgrade, a revert, or an upgrade on the saved card).
+	 */
+	requiresBuyerConfirmation: boolean;
 }
 
 export interface ChangePlanParams {
 	/** The target product's `paymentLinks.id` (same currency and billing interval as the current plan). */
 	targetLinkId: string;
-	/** From `previewPlanChange().prorationDate`. */
-	prorationDate: number;
+	/**
+	 * From `previewPlanChange().prorationDate`, so a charge on the saved card matches that quote.
+	 * Leave it out to price the change at the moment of the call.
+	 */
+	prorationDate?: number;
+	/** Your page (https). After paying for an upgrade the subscriber gets a button back to it. */
+	returnUrl?: string;
 }
 
 export type ChangePlanResult =
 	| {
+			/** Nothing is charged and the plan stays until the subscriber pays on `paymentUrl`. */
+			direction: 'upgrade';
+			applied: false;
+			/** Redirect the signed-in subscriber here, open it in your page as the checkout's `link`, or send it. */
+			paymentUrl: string;
+			/** ISO 8601: when the link stops working, 7 days from now. */
+			expiresAt: string;
+			/** Per-cycle amount once the upgrade is paid, integer minor units. */
+			unitAmountMinor: number;
+			currency: string;
+	  }
+	| {
+			/** The saved card was charged, for accounts that may do so. */
 			direction: 'upgrade';
 			applied: true;
 			status: SubscriptionStatus;
@@ -1109,15 +1131,16 @@ export interface AccountUpdatedData {
 }
 
 /** `checkout.session.bank_transfer_pending`: the buyer chose bank transfer and has the details.
- *  Sent once per checkout; `checkout.session.completed` follows when the money arrives. */
+ *  Sent once per checkout; `checkout.session.completed` follows when the money arrives. Field
+ *  names are camelCase, as `webhooks.verify()` returns every event (the wire JSON is snake_case). */
 export interface CheckoutBankTransferPendingData {
-	session_id: string;
-	link_id: string | null;
+	sessionId: string;
+	linkId: string | null;
 	/** Total to pay, VAT included, in the same form as `checkout.session.completed`. */
 	amount: string;
 	currency: string;
 	rail: 'sepa';
-	buyer_email: string | null;
+	buyerEmail: string | null;
 	livemode: boolean;
 	metadata: Record<string, unknown>;
 }
@@ -1260,4 +1283,48 @@ export interface CreateBankAccountParams {
 	legalType: 'PRIVATE' | 'BUSINESS';
 	/** The fields the requirements asked for, for example `{ IBAN: 'DE89…' }`. Never stored. */
 	details: Record<string, unknown>;
+}
+
+/**
+ * What a buyer did with a purchase. Send the ones that fit what you sell, each at the moment it
+ * happens, from the server route that serves it:
+ *
+ * - `access.granted`: you unlocked the purchase for the buyer. Alone it does not show use.
+ * - `content.opened`: the buyer opened a lesson, a page or a video.
+ * - `file.downloaded`: the buyer downloaded a file.
+ * - `buyer.signed_in`: the buyer signed in to the paid app.
+ * - `feature.used`: the buyer used a paid feature, or called the paid API.
+ * - `license.activated`: the buyer activated a license key.
+ * - `work.delivered`: you handed work over to the buyer.
+ * - `work.accepted`: the buyer approved the work.
+ * - `meeting.held`: a call or a session with the buyer took place.
+ */
+export type ShieldEvent =
+	| 'access.granted'
+	| 'content.opened'
+	| 'file.downloaded'
+	| 'buyer.signed_in'
+	| 'feature.used'
+	| 'license.activated'
+	| 'work.delivered'
+	| 'work.accepted'
+	| 'meeting.held';
+
+/** The checkout the buyer paid (`sessionId` of its `checkout.session.completed` event), or the
+ *  subscription (`id` of its `subscription.created` event). */
+type UsedPurchase =
+	| { checkoutId: string; subscriptionId?: never }
+	| { subscriptionId: string; checkoutId?: never };
+
+export type CaptureShieldParams = UsedPurchase & {
+	event: ShieldEvent;
+	/** What it was about, such as "Lesson 1": one line of up to 80 characters, without an "@". */
+	item?: string;
+	/** The buyer's own public IP address at that moment, when your server knows it. An address of
+	 *  your own server is refused, so leave it out when you are not sure. */
+	ip?: string;
+};
+
+export interface ShieldRecorded {
+	recorded: true;
 }

@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { subscriptionsChangePlan } from '../ops/subscriptions.js';
 
 const quote = {
 	direction: 'upgrade',
@@ -11,16 +12,26 @@ const quote = {
 	nextInvoiceVatMinor: 1176,
 	nextInvoiceAt: '2026-10-03T10:45:13.000Z',
 	prorationDate: 1788434542,
+	requiresBuyerConfirmation: false,
 };
 
 const previewPlanChange = vi.fn(async () => quote);
-const changePlan = vi.fn(async () => ({
+const chargedNow = {
 	direction: 'upgrade',
 	applied: true,
 	status: 'active',
 	unitAmountMinor: 4900,
 	currency: 'eur',
-}));
+} as const;
+const paidBySubscriber = {
+	direction: 'upgrade',
+	applied: false,
+	paymentUrl: 'https://app.agentaos.ai/manage/upgrade#u1.a.b',
+	expiresAt: '2026-09-10T10:00:00.000Z',
+	unitAmountMinor: 4900,
+	currency: 'eur',
+} as const;
+const changePlan = vi.fn(async (): Promise<object> => chargedNow);
 
 vi.mock('@agentaos/pay', () => ({
 	AgentaOS: class {
@@ -98,5 +109,49 @@ describe('agenta subscriptions change-plan', () => {
 			unitAmountMinor: 4900,
 			quote: { prorationDate: 1788434542 },
 		});
+	});
+
+	it('keeps the link in the JSON answer when the subscriber pays the upgrade', async () => {
+		previewPlanChange.mockResolvedValueOnce({ ...quote, requiresBuyerConfirmation: true });
+		changePlan.mockResolvedValueOnce(paidBySubscriber);
+
+		const out = await run(['subscriptions', 'change-plan', 'sub_1', '--to', 'link_2', '--json']);
+
+		expect(JSON.parse(out)).toMatchObject({
+			applied: false,
+			paymentUrl: 'https://app.agentaos.ai/manage/upgrade#u1.a.b',
+			quote: { requiresBuyerConfirmation: true },
+		});
+	});
+});
+
+describe('what the change-plan answer says', () => {
+	const quoted = { ...quote, direction: 'upgrade' as const };
+	const bySubscriber = { ...quoted, requiresBuyerConfirmation: true };
+
+	it('gives the link when the subscriber pays, and says nothing was charged', () => {
+		const text = subscriptionsChangePlan.describe({ ...paidBySubscriber, quote: bySubscriber });
+
+		expect(text).toContain('Nothing is charged yet.');
+		expect(text).toContain('https://app.agentaos.ai/manage/upgrade#u1.a.b');
+		expect(text).toContain('It works until 10 Sep 2026.');
+		expect(text).not.toContain('Quote only');
+		expect(text).not.toContain('saved card');
+	});
+
+	it('says Upgraded only when the saved card was charged', () => {
+		const text = subscriptionsChangePlan.describe({ ...chargedNow, quote: quoted });
+
+		expect(text).toContain('Upgraded.');
+		expect(text).toContain('charged to the saved card');
+	});
+
+	it('says in a quote who pays', () => {
+		expect(subscriptionsChangePlan.describe({ applied: false, ...quoted })).toContain(
+			'charged to the saved card',
+		);
+		expect(subscriptionsChangePlan.describe({ applied: false, ...bySubscriber })).toContain(
+			'The subscriber pays it on their own page.',
+		);
 	});
 });

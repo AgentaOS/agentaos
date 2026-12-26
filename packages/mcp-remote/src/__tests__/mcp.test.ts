@@ -57,6 +57,37 @@ async function readJsonRpcResult(response: Response): Promise<{ tools: { name: s
 }
 
 describe('remote MCP endpoint', () => {
+	it('tells the assistant to set up Dispute Shield where the app gives access', async () => {
+		const request = new Request('http://mcp.test/mcp', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/json, text/event-stream',
+			},
+			body: JSON.stringify({
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'initialize',
+				params: {
+					protocolVersion: '2025-03-26',
+					capabilities: {},
+					clientInfo: { name: 'test', version: '1' },
+				},
+			}),
+		});
+		const response = await handleMcp(request, env, {
+			apiKey: 'sk_test_dummy',
+			keyPrefix: 'sk_test_dumm',
+			mode: 'test',
+		});
+		const { result } = JSON.parse(await response.text());
+		expect(result.instructions).toContain('agentaos.shield.capture');
+		// Each of the nine events comes with the moment to send it, so the assistant can place the call.
+		expect(result.instructions).toContain('feature.used (the buyer uses a paid feature');
+		expect(result.instructions).toContain('work.accepted (the buyer approves the work)');
+		expect(result.instructions).toContain('access.granted alone does not show use');
+	});
+
 	it('turns the server-initiated SSE stream down instead of holding one open', async () => {
 		// The stream this GET asks for is the one that put the Worker in a reconnect loop.
 		const request = new Request('http://mcp.test/mcp', {

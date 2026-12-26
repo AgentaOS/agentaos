@@ -6,7 +6,10 @@
 /** Where the checkout comes from: a product's buyer link, or a checkout your server created. */
 export type CheckoutSource =
 	| {
-			/** The product's buyer link, e.g. `https://app.agentaos.ai/pay/UID95sZlBqXrVKlUHKmLhQ`. */
+			/**
+			 * The product's buyer link, e.g. `https://app.agentaos.ai/pay/UID95sZlBqXrVKlUHKmLhQ`,
+			 * or the `paymentUrl` that `subscriptions.changePlan` answers with for an upgrade.
+			 */
 			link: string;
 			session?: never;
 	  }
@@ -27,7 +30,8 @@ export interface CheckoutBehaviour {
 	/**
 	 * Where the whole page goes after a completed payment (https only; `sessionId` is added).
 	 * Defaults to the checkout's success URL: the one given to
-	 * `checkouts.create`, else the product's. `false` keeps the page where it is.
+	 * `checkouts.create`, else the product's. For an upgrade: the plan change's `returnUrl`,
+	 * with nothing added. `false` keeps the page where it is.
 	 */
 	successUrl?: string | false;
 	onEvent?: (event: CheckoutEvent) => void;
@@ -61,6 +65,13 @@ export interface CheckoutCompletedData {
 	successUrl: string | null;
 }
 
+/** An upgrade opened from its `paymentUrl` is paid and the new plan is on. */
+export interface UpgradeCompletedData {
+	subscriptionId: string;
+	/** The plan change's `returnUrl`. */
+	successUrl: string | null;
+}
+
 export interface CheckoutErrorData {
 	code: 'not_loaded' | 'not_found' | 'unavailable';
 	message: string;
@@ -69,11 +80,13 @@ export interface CheckoutErrorData {
 /**
  * Everything the checkout tells your page. An event is never proof of payment: unlock access
  * from the webhook or `checkouts.retrieve`, and handle `checkout.completed` once per `sessionId`
- * (a reload of a finished checkout sends it again).
+ * (a reload of a finished checkout sends it again). For `upgrade.completed`, unlock the new plan
+ * from the `subscription.updated` webhook.
  */
 export type CheckoutEvent =
 	| { name: 'checkout.loaded'; data: CheckoutLoadedData }
 	| { name: 'checkout.completed'; data: CheckoutCompletedData }
+	| { name: 'upgrade.completed'; data: UpgradeCompletedData }
 	/** The overlay closed — by the buyer, or by `close()` (including a React unmount). */
 	| { name: 'checkout.closed'; data: Record<string, never> }
 	| { name: 'checkout.error'; data: CheckoutErrorData };

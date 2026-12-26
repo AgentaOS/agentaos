@@ -31,7 +31,8 @@ You help a seller move from Paddle, Lemon Squeezy, Creem or Gumroad to AgentaOS 
 6. **Check it:** open one new link from `products.csv` and pay with the test card `4242 4242 4242 4242`. With the AgentaOS tools connected, `agenta_products_list` shows the new products.
 7. **Swap links:** `redirects.csv` maps each old buy link to the new one. Offer to replace them in the user's code (search the repo for the old URLs, or for the old price or variant ids in `products.csv`).
 8. **Subscribers:** `subscribers.csv` has each subscriber's plan, renewal date and new link, and `email-to-subscribers.md` has a short email. The user sends it from their own email, a week or two before each renewal. You never send email for them. Rows with a note need a choice first (for example a Gumroad tier).
-9. **Close the loop:** when a subscriber pays on AgentaOS, the user cancels that subscriber's old subscription at the end of the paid period, in the old provider's dashboard.
+9. **Shield the sales:** where the app gives paid buyers access, set up Dispute Shield as in the `agentaos` skill, so that a dispute after the move has an answer.
+10. **Close the loop:** when a subscriber pays on AgentaOS, the user cancels that subscriber's old subscription at the end of the paid period, in the old provider's dashboard.
 
 ## Going live
 

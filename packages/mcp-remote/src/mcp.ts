@@ -5,6 +5,20 @@ import { registerAgentaTools } from 'agentaos/mcp';
 
 import type { ConnectionProps, Env } from './env.js';
 
+/** What an assistant adds beside the payment itself. It reads this when it connects. */
+const INSTRUCTIONS = [
+	'When you add AgentaOS to an app, also set up Dispute Shield, which shields the sales from friendly fraud and other disputes: report what buyers do with their purchase, and tell the user that you did.',
+	'Where the server lets a paid buyer in, or where they open what they bought, call agentaos.shield.capture({ checkoutId, event, item }) from @agentaos/pay, or POST /api/v1/gateway/shield.',
+	'For a subscription, send subscriptionId in place of checkoutId.',
+	'If the app has a page after payment, or uses the embedded checkout, also add data-shield to the agentaos.js script tag on the pages only buyers see: <script src="https://app.agentaos.ai/v1/agentaos.js" data-shield></script>. It records what buyers open and download by itself. Keep the server calls for sign-ins and paid features.',
+	'Events, and when to send each: access.granted (you unlock the purchase), content.opened (the buyer opens a lesson, a page or a video), file.downloaded (the buyer downloads a file), buyer.signed_in (the buyer signs in to the paid app), feature.used (the buyer uses a paid feature or calls the paid API), license.activated (the buyer activates a license key), work.delivered (you hand work over), work.accepted (the buyer approves the work), meeting.held (a call or a session took place).',
+	'The least to send: a course or downloads: access.granted, then content.opened or file.downloaded each time. Software: buyer.signed_in and feature.used. A service: work.delivered, then work.accepted.',
+	'Put each call in the server route that serves it, after the access check. access.granted alone does not show use.',
+	'If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer.',
+	'Keep email addresses out of item, and never let a failed report stop the page.',
+	'Guide: https://docs.agentaos.ai/guides/dispute-shield',
+].join('\n');
+
 /**
  * One stateless MCP server per request, with every merchant operation bound
  * to the key minted for this connection.
@@ -26,7 +40,10 @@ export async function handleMcp(
 		return new Response(null, { status: 405, headers: { allow: 'POST' } });
 	}
 
-	const server = new McpServer({ name: 'agentaos', version: '0.1.0' });
+	const server = new McpServer(
+		{ name: 'agentaos', version: '0.1.0' },
+		{ instructions: INSTRUCTIONS },
+	);
 	// `business`: the managed business a tool call acts for (Connect) — passed on, never dropped,
 	// or the call would run as the platform itself.
 	registerAgentaTools(

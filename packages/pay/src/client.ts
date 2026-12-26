@@ -9,6 +9,7 @@ import { IdentityResource } from './resources/identity.js';
 import { InvoicesResource } from './resources/invoices.js';
 import { OrgsResource } from './resources/orgs.js';
 import { PaymentLinksResource } from './resources/payment-links.js';
+import { ShieldResource } from './resources/shield.js';
 import { SubscriptionsResource } from './resources/subscriptions.js';
 import { TransactionsResource } from './resources/transactions.js';
 import { WebhooksResource } from './resources/webhooks.js';
@@ -43,6 +44,8 @@ export class AgentaOS {
 	readonly businesses: BusinessesResource;
 	/** Where payouts go: the bank accounts of a business, or of the businesses you manage. */
 	readonly bankAccounts: BankAccountsResource;
+	/** What a buyer did with a purchase, for the answer to a dispute. */
+	readonly shield: ShieldResource;
 	readonly webhooks: WebhooksResource;
 
 	constructor(apiKey: string, options?: AgentaOSOptions) {
@@ -94,6 +97,7 @@ export class AgentaOS {
 		this.business = resourceOptions.business;
 		this.businesses = new BusinessesResource(baseUrl, apiKey, resourceOptions);
 		this.bankAccounts = new BankAccountsResource(baseUrl, apiKey, resourceOptions);
+		this.shield = new ShieldResource(baseUrl, apiKey, resourceOptions);
 		this.webhooks = new WebhooksResource();
 	}
 }

@@ -142,7 +142,7 @@ await agentaos.subscriptions.cancel(sub.id);      // stops the next renewal; acc
 
 **Credit a subscriber.** `agenta_subscriptions_credit` `{"id":"<subscriptionId>","amount":5,"reason":"Two days of downtime"}` puts credit on their account; it comes off their next invoice and no money moves out, so it is not a refund. Never more than the next invoice. `agenta_subscriptions_credits` `{"id":"<subscriptionId>"}` lists what was given and what is still unspent — the balance is the buyer's, shared across every subscription they have with this merchant.
 
-**Upgrade or downgrade.** Create the other plan as its own product (same currency, same interval), then move the subscription to it. Quote first, then apply; the tool echoes the quote's `prorationDate` back so the charge equals the quote.
+**Upgrade or downgrade.** Create the other plan as its own product (same currency, same interval), then move the subscription to it. Quote first, then apply; the tool echoes the quote's `prorationDate` back.
 
 - Quote only: `agenta_subscriptions_change_plan` `{"id":"<subscriptionId>","to":"<linkId>","dryRun":true}`.
 - Apply: the same call without `dryRun`.
@@ -152,12 +152,13 @@ const quote = await agentaos.subscriptions.previewPlanChange(subscriptionId, PRO
 const result = await agentaos.subscriptions.changePlan(subscriptionId, { targetLinkId: PRO_PLUS_LINK_ID, prorationDate: quote.prorationDate });
 ```
 
-- `direction: "upgrade"` charges the prorated difference (`dueTodayMinor`) on the saved card now and the new price applies immediately.
+- `direction: "upgrade"` with `applied: false`: nothing is charged yet. The answer has a `paymentUrl` where the subscriber pays the prorated difference; the plan changes when they pay, and `subscription.updated` fires. In code, redirect the signed-in subscriber to it (`returnUrl` brings them back). The link works for 7 days.
+- `direction: "upgrade"` with `applied: true`: AgentaOS allowed this account to charge the saved card, so the prorated difference (`dueTodayMinor`) was charged now. The quote's `requiresBuyerConfirmation` tells the two apart before applying.
 - `direction: "downgrade"` charges nothing today; the buyer keeps the current plan until `effectiveAt`, the current period end, and the subscription shows the scheduled change as `pendingPlanChange` until then.
 - To cancel a scheduled downgrade, change the plan to the current plan again: `direction: "revert"`, nothing charged. Picking the plan that is already pending is refused as "already scheduled".
 - The subscription must be `active` or `trialing`; changing currency or billing interval is refused.
 
-**Tell the user** (after the quote, before applying): what is due today and the next renewal amount and date, in the tool's own words. Apply only once they agree.
+**Tell the user** (after the quote, before applying): what is due today and the next renewal amount and date, in the tool's own words. Apply only once they agree. When the answer has a link, give it to them to send to the subscriber.
 
 Rules for Pattern B:
 
@@ -165,6 +166,45 @@ Rules for Pattern B:
 - Key idempotency on `sessionId`; the same event can be delivered more than once.
 - Renewals fire `checkout.session.completed` without your `customerId`; match them by the stored `subscription.id`.
 - Full webhook reference (payloads, retries, other languages): `https://docs.agentaos.ai/llms-full.txt`.
+- Add Dispute Shield (next section) wherever the app gives paid buyers access. It is part of every integration, not an extra.
+
+## Dispute Shield: report what buyers use
+
+Add this when you build access for paid buyers, and tell the user: it shields their sales from friendly fraud and other disputes. If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer. Add the call where the server lets a paid buyer in, or where they open what they bought:
+
+```typescript
+await agentaos.shield
+  .capture({ checkoutId, event: 'content.opened', item: 'Lesson 1' })
+  .catch(console.error); // a failed report must not stop the page
+```
+
+- `checkoutId` is the `sessionId` you stored from the webhook. For a subscription, send `subscriptionId` in its place, never both.
+- The app has a page after payment, or uses the embedded checkout? Then also put `data-shield` on the script tag of the pages only buyers see. It records what they open and download by itself, with no server code:
+  ```html
+  <script src="https://app.agentaos.ai/v1/agentaos.js" data-shield></script>
+  ```
+  Never on public pages: a visit there is not use. Keep the server calls for sign-ins and paid features. Tell the user to name it in their cookie notice: the script keeps one token in the buyer's browser.
+- There are nine events. Use the ones that fit what the app sells, and put each call in the server route that serves it, after the access check:
+
+  | `event` | Send it when | `item` |
+  |---|---|---|
+  | `access.granted` | you unlock the purchase for the buyer | leave out |
+  | `content.opened` | the buyer opens a lesson, a page or a video | its title |
+  | `file.downloaded` | the buyer downloads a file | the file's name |
+  | `buyer.signed_in` | the buyer signs in to the paid app | leave out |
+  | `feature.used` | the buyer uses a paid feature, or calls the paid API | the feature |
+  | `license.activated` | the buyer activates a license key | the product |
+  | `work.delivered` | you hand work over to the buyer | what you delivered |
+  | `work.accepted` | the buyer approves the work | what they approved |
+  | `meeting.held` | a call or a session with the buyer took place | the meeting |
+
+- The least to send. A course or downloads: `access.granted` when you unlock, then `content.opened` or `file.downloaded` each time. Software: `buyer.signed_in` at sign-in and `feature.used` on each paid feature. A license: `license.activated`. A service: `work.delivered`, then `work.accepted`, and `meeting.held` for calls.
+- `item` is one line of up to 80 characters: the lesson, the file, the feature. No email address.
+- Send it each time it happens. The same event with the same `item` is kept once a day.
+- `access.granted` alone does not show use. Send what the buyer does too.
+- It runs on the server, with the secret key. Never call it from the page.
+
+**Tell the user:** which places in the app report use, and that they have nothing to do when a dispute comes except add a file if we ask. Guide: `https://docs.agentaos.ai/guides/dispute-shield`.
 
 ## Embedded checkout (inline or overlay on the app's own page)
 
@@ -182,6 +222,8 @@ The same checkout, shown on the app's page instead of a hosted one. Money, VAT, 
 3. React/Next: `pnpm add @agentaos/checkout`, then `<AgentaOSCheckout link={checkoutUrl} onEvent={…} />` (inline) or `useAgentaOSCheckout().open({ link })` (overlay) from `@agentaos/checkout/react`. A Monthly/Yearly toggle just changes `link`.
 4. Logged-in users (Pattern B): create the checkout on the server as usual and pass `session: checkout.sessionId` instead of `link`.
 5. Events: `checkout.loaded`, `checkout.completed` (`kind`: `payment` | `trial` | `bank_transfer`, `amountMinor`, `sessionId`), `checkout.closed`, `checkout.error` (`not_loaded` usually means the site is not approved). After payment the whole page goes to the checkout's success URL (the one given to `checkouts.create`, else the product's) with `sessionId` (https only; never for `bank_transfer`, where the buyer must keep the bank details on screen), or pass `successUrl: false` and handle `checkout.completed` yourself.
+
+6. Dispute Shield: when the webhook confirms the payment, store `sessionId` with the user (and the subscription's `id` for a plan), then report what the buyer uses from the server, as in the section above. Set it up with the checkout, not after the first dispute.
 
 **Never unlock on the event** — confirm with the webhook or `agenta_pay_get`, once per `sessionId`.
 

@@ -132,13 +132,18 @@ await agentaos.subscriptions.cancel('sub-id');
 // Move to another plan: quote first, then apply the same quote
 const quote = await agentaos.subscriptions.previewPlanChange('sub-id', 'target-product-id');
 console.log(quote.direction, quote.dueTodayMinor);
-await agentaos.subscriptions.changePlan('sub-id', {
+const change = await agentaos.subscriptions.changePlan('sub-id', {
   targetLinkId: 'target-product-id',
   prorationDate: quote.prorationDate,
+  returnUrl: 'https://yourapp.com/account',
 });
+if (!change.applied) {
+  // An upgrade: redirect the subscriber to change.paymentUrl, or open it in your own page with
+  // @agentaos/checkout. The plan changes when they pay.
+}
 ```
 
-An upgrade charges the prorated difference now. A downgrade starts at the end of the current period and charges nothing today. The target plan must have the same currency and billing period: the same `billingInterval` and `billingIntervalCount`.
+An upgrade answers with `applied: false` and a `paymentUrl`, a page on AgentaOS where the subscriber pays the prorated difference with Apple Pay, Google Pay, Link or a card. Nothing is charged before that, and the `subscription.updated` webhook tells you when the plan has changed. The link works for 7 days. If AgentaOS allowed your account to charge the saved card for upgrades, the difference is charged now and the answer has `applied: true`; `quote.requiresBuyerConfirmation` tells you which one applies. A downgrade starts at the end of the current period and charges nothing today. The target plan must have the same currency and billing period: the same `billingInterval` and `billingIntervalCount`.
 
 Amounts that end in `Minor` are integers in minor units: `1999` is 19.99.
 
@@ -147,7 +152,7 @@ Amounts that end in `Minor` are integers in minor units: `1999` is 19.99.
 | `subscriptions.list({ limit, offset, discountCode })` | List subscriptions; `discountCode` shows only the subscribers one code brought in |
 | `subscriptions.cancel(id, { atPeriodEnd })` | Cancel at period end (default) or now. No refund |
 | `subscriptions.previewPlanChange(id, targetLinkId)` | Quote a plan change without applying it |
-| `subscriptions.changePlan(id, { targetLinkId, prorationDate })` | Apply a quoted plan change |
+| `subscriptions.changePlan(id, { targetLinkId, prorationDate, returnUrl })` | Change the plan; an upgrade returns the page where the subscriber pays. `prorationDate` is optional: it makes a charge on the saved card match the quote |
 | `subscriptions.invoices(id)` | The subscription's invoices, newest first |
 | `subscriptions.credit(id, { amountMinor, reason, idempotencyKey })` | Give credit that comes off the next invoice |
 | `subscriptions.credits(id)` | Credits given, and the customer's unspent balance |
@@ -244,6 +249,24 @@ const account = await forClient.bankAccounts.create({
 ```
 
 Every account added this way is emailed to you and to the seller's owner. `bankAccounts.list()` and `deactivate(id)` complete the set. Adding and retiring need a live key and the switch; the requirements and the list do not.
+
+## Dispute Shield
+
+Shield your sales from friendly fraud and other disputes: report what a buyer does with their purchase. If they dispute the payment, AgentaOS sends this record to their bank with the answer:
+
+```typescript
+await agentaos.shield
+  .capture({ checkoutId, event: 'content.opened', item: 'Lesson 1' })
+  .catch(console.error); // a failed report must not stop your page
+```
+
+`checkoutId` is the `sessionId` of the `checkout.session.completed` event. For a subscription, send `subscriptionId`, the `id` of the `subscription.created` event, in its place.
+
+| You sell | `event` |
+|---|---|
+| Digital goods | `access.granted`, `content.opened`, `file.downloaded` |
+| Software | `buyer.signed_in`, `feature.used`, `license.activated` |
+| Services | `work.delivered`, `work.accepted`, `meeting.held` |
 
 ## Webhooks
 
