@@ -170,7 +170,7 @@ Rules for Pattern B:
 
 ## Dispute Shield: report what buyers use
 
-Add this when you build access for paid buyers, and tell the user: it shields their sales from friendly fraud and other disputes. If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer. Add the call where the server lets a paid buyer in, or where they open what they bought:
+Add this when you build access for paid buyers, and tell the user: it protects their sales from fraudulent buyers, who pay, use the product, then dispute the payment. If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer. Add the call where the server lets a paid buyer in, or where they open what they bought:
 
 ```typescript
 await agentaos.shield
@@ -283,6 +283,7 @@ Rules: `subscription: true` needs `interval` `week`, `month` or `year`; `interva
 - Pass `acceptDeclaration: true` only after the user has confirmed the four statements themselves.
 - While the ID check is the step (`verification.step` is `id_check`), call `agenta_verify_submit` with `{}` to get the same ID check again: it files nothing new. At any other step, do not repeat the first payload: a call with `acceptDeclaration: true` files again when a filing is owed (we asked to change something that was filed, or after a rejection). Then pass only the changed answer with `acceptDeclaration: true`; the other answers on file are reused.
 - When the result carries `badge`, give the user `badge.snippet` to paste on their page: approval waits for the badge.
+- If the app gives paid buyers access, add Dispute Shield (its own section above) before step 3. It is recommended, not required, and it raises the chance of approval.
 - On a verified account `agenta_verify_submit` sends nothing and says so.
 
 **Tell the user:** what the result says, in its own sentences (`verification.line`, `goLive.heading`, `goLive.line`), and the one next step (`next.why`). When changes were asked for (`verification.changesRequested`), list them in plain words.
