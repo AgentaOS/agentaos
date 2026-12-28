@@ -1310,16 +1310,37 @@ export type ShieldEvent =
 	| 'work.accepted'
 	| 'meeting.held';
 
-/** The checkout the buyer paid (`sessionId` of its `checkout.session.completed` event), or the
- *  subscription (`id` of its `subscription.created` event). */
+/** The purchase, named once. `purchaseId` takes the id of the checkout the buyer paid (`sessionId`
+ *  of its `checkout.session.completed` event) or the id of the subscription (`id` of its
+ *  `subscription.created` event). */
 type UsedPurchase =
-	| { checkoutId: string; subscriptionId?: never }
-	| { subscriptionId: string; checkoutId?: never };
+	| { purchaseId: string; checkoutId?: never; subscriptionId?: never }
+	| {
+			/** @deprecated An older name that still works. Send `purchaseId`. */
+			checkoutId: string;
+			purchaseId?: never;
+			subscriptionId?: never;
+	  }
+	| {
+			/** @deprecated An older name that still works. Send `purchaseId`. */
+			subscriptionId: string;
+			purchaseId?: never;
+			checkoutId?: never;
+	  };
+
+/** A few named details of what the buyer did. */
+export type ShieldProperties = Record<string, string | number | boolean>;
 
 export type CaptureShieldParams = UsedPurchase & {
 	event: ShieldEvent;
 	/** What it was about, such as "Lesson 1": one line of up to 80 characters, without an "@". */
 	item?: string;
+	/** Details such as the plan or the format of a file: at most 5. A name has up to 24 letters,
+	 *  digits and "_", and starts with a letter. A value is a number, true or false, or one line of
+	 *  up to 80 characters without an "@". Send your own ids as text, never a name, an email address
+	 *  or a phone number. A detail that breaks a rule is left out, and the event is recorded all the
+	 *  same. The details stand beside the line in the record and in our answer to the bank. */
+	properties?: ShieldProperties;
 	/** The buyer's own public IP address at that moment, when your server knows it. An address of
 	 *  your own server is refused, so leave it out when you are not sure. */
 	ip?: string;

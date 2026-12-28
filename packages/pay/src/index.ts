@@ -79,6 +79,7 @@ export type {
 	WebhookTestData,
 	ShieldEvent,
 	CaptureShieldParams,
+	ShieldProperties,
 	ShieldRecorded,
 	Business,
 	BusinessStatus,
