@@ -1,5 +1,11 @@
 # @agentaos/pay
 
+## 2.9.0
+
+### Minor Changes
+
+- [#112](https://github.com/AgentaOS/agentaos/pull/112) [`ddd4144`](https://github.com/AgentaOS/agentaos/commit/ddd4144e4d57d4e33c708e5d81e76ceb46efc1c9) Thanks [@PancheI](https://github.com/PancheI)! - `shield.capture` takes two new fields. `purchaseId` names the purchase with one field: send the id of the checkout or the id of the subscription. `properties` adds a few named details to an event, such as the plan or the format of a file. `checkoutId` and `subscriptionId` still work.
+
 ## 2.8.0
 
 ### Minor Changes
