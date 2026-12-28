@@ -170,20 +170,27 @@ Rules for Pattern B:
 
 ## Dispute Shield: report what buyers use
 
-Add this when you build access for paid buyers, and tell the user: it protects their sales from fraudulent buyers, who pay, use the product, then dispute the payment. If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer. Add the call where the server lets a paid buyer in, or where they open what they bought:
+Add this in every integration that gives paid buyers access, and tell the user: it protects their sales from fraudulent buyers, who pay, use the product, then dispute the payment. If a buyer disputes the payment, AgentaOS sends this record to their bank with the answer. Add the call where the server lets a paid buyer in, or where they open what they bought:
 
 ```typescript
 await agentaos.shield
-  .capture({ checkoutId, event: 'content.opened', item: 'Lesson 1' })
+  .capture({
+    purchaseId, // the checkout's `sessionId`, or the subscription's `id`
+    event: 'content.opened',
+    item: 'Lesson 1',
+    properties: { course: 'Brand basics', lesson_number: 1 },
+  })
   .catch(console.error); // a failed report must not stop the page
 ```
 
-- `checkoutId` is the `sessionId` you stored from the webhook. For a subscription, send `subscriptionId` in its place, never both.
+- `purchaseId` names the purchase with one field: the `sessionId` you stored from the webhook, or for a subscription its `id`. It needs `@agentaos/pay` 2.9.0 or later. On an older version, send `checkoutId` or `subscriptionId` in its place, never both.
+- `properties` adds details that show what the buyer did: the plan, the format of a file, a count. Add them wherever the app knows one. At most 5. A name has up to 24 letters, digits and `_`, and starts with a letter. A value is a number, `true` or `false`, or one line of up to 80 characters without an "@". Send the app's own ids as text, never a name, an email address or a phone number. A detail that breaks a rule is left out, and the event is recorded all the same.
 - The app has a page after payment, or uses the embedded checkout? Then also put `data-shield` on the script tag of the pages only buyers see. It records what they open and download by itself, with no server code:
   ```html
   <script src="https://app.agentaos.ai/v1/agentaos.js" data-shield></script>
   ```
   Never on public pages: a visit there is not use. Keep the server calls for sign-ins and paid features. Tell the user to name it in their cookie notice: the script keeps one token in the buyer's browser.
+- On such a page, the page's own code can report a button or a feature too, with no key: `AgentaOS.shield.capture({ event: 'feature.used', item: 'Image export', properties: { format: 'pdf' } })`. The script already knows the purchase.
 - There are nine events. Use the ones that fit what the app sells, and put each call in the server route that serves it, after the access check:
 
   | `event` | Send it when | `item` |
@@ -200,9 +207,15 @@ await agentaos.shield
 
 - The least to send. A course or downloads: `access.granted` when you unlock, then `content.opened` or `file.downloaded` each time. Software: `buyer.signed_in` at sign-in and `feature.used` on each paid feature. A license: `license.activated`. A service: `work.delivered`, then `work.accepted`, and `meeting.held` for calls.
 - `item` is one line of up to 80 characters: the lesson, the file, the feature. No email address.
-- Send it each time it happens. The same event with the same `item` is kept once a day.
+- Send it each time it happens. The same event with the same `item` and the same `properties` is kept once a day.
 - `access.granted` alone does not show use. Send what the buyer does too.
-- It runs on the server, with the secret key. Never call it from the page.
+- `agentaos.shield.capture` runs on the server, with the secret key. Never put the key on a page: a page reports through the script, as above.
+
+**Before you call the integration done, check:**
+
+1. The purchase id is stored with the user when the webhook confirms the payment.
+2. Each server route that serves paid content or a paid feature reports its event.
+3. The pages only buyers see carry `data-shield` on the script tag, when the app has such pages.
 
 **Tell the user:** which places in the app report use, and that they have nothing to do when a dispute comes except add a file if we ask. Guide: `https://docs.agentaos.ai/guides/dispute-shield`.
 
@@ -283,7 +296,7 @@ Rules: `subscription: true` needs `interval` `week`, `month` or `year`; `interva
 - Pass `acceptDeclaration: true` only after the user has confirmed the four statements themselves.
 - While the ID check is the step (`verification.step` is `id_check`), call `agenta_verify_submit` with `{}` to get the same ID check again: it files nothing new. At any other step, do not repeat the first payload: a call with `acceptDeclaration: true` files again when a filing is owed (we asked to change something that was filed, or after a rejection). Then pass only the changed answer with `acceptDeclaration: true`; the other answers on file are reused.
 - When the result carries `badge`, give the user `badge.snippet` to paste on their page: approval waits for the badge.
-- If the app gives paid buyers access, add Dispute Shield (its own section above) before step 3. It is recommended, not required, and it raises the chance of approval.
+- If the app gives paid buyers access, add Dispute Shield (its own section above) before step 3. Add it by default: it is not required, and it raises the chance of approval.
 - On a verified account `agenta_verify_submit` sends nothing and says so.
 
 **Tell the user:** what the result says, in its own sentences (`verification.line`, `goLive.heading`, `goLive.line`), and the one next step (`next.why`). When changes were asked for (`verification.changesRequested`), list them in plain words.

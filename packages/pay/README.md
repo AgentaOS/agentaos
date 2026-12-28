@@ -256,11 +256,16 @@ Shield your sales from friendly fraud and other disputes: report what a buyer do
 
 ```typescript
 await agentaos.shield
-  .capture({ checkoutId, event: 'content.opened', item: 'Lesson 1' })
+  .capture({
+    purchaseId,
+    event: 'content.opened',
+    item: 'Lesson 1',
+    properties: { course: 'Brand basics', lesson_number: 1 },
+  })
   .catch(console.error); // a failed report must not stop your page
 ```
 
-`checkoutId` is the `sessionId` of the `checkout.session.completed` event. For a subscription, send `subscriptionId`, the `id` of the `subscription.created` event, in its place.
+`purchaseId` names the purchase with one field: the `sessionId` of the `checkout.session.completed` event, or for a subscription the `id` of the `subscription.created` event. `properties` adds up to 5 named details to an event, such as the plan or the format of a file. The older `checkoutId` and `subscriptionId` still work.
 
 | You sell | `event` |
 |---|---|
